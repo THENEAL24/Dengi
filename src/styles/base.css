@@ -7,7 +7,7 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
-  background: radial-gradient(ellipse at 82% 0%, var(--ambient), transparent 60%), var(--bg);
+  background: var(--app-background);
   color: var(--label);
   font-family: var(--font-sans);
   font-size: 16px;

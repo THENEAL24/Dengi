@@ -13,19 +13,19 @@ import { haptic } from '@/lib/haptics';
 import { currentMonthId, dayOf, dayTitle, daysInMonth, weekdayShort, type IsoDate } from '@/lib/date';
 import { pluralDays } from '@/lib/plural';
 import { formatCompact, formatMoney } from '@/lib/money';
-import { useCategories, useMonthIds } from '@/state/hooks';
+import { EMPTY_CATEGORIES, useMonthIds } from '@/state/hooks';
 
 import { useTranslation } from '@/state/I18nContext';
 
-type Props = { settings: Settings; today: string };
+type Props = { settings: Settings; today: string; categories: Category[] | undefined };
 type Mode = 'categories' | 'days';
 
 const NO_CATEGORY = -1;
 
-export function Stats({ settings, today }: Props) {
+export function Stats({ settings, today, categories }: Props) {
   const { t } = useTranslation();
-  const monthIds = useMonthIds();
-  const categories = useCategories();
+  const monthIdsQuery = useMonthIds();
+  const monthIds = monthIdsQuery ?? [];
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('categories');
 
@@ -34,9 +34,10 @@ export function Stats({ settings, today }: Props) {
 
   const data = useLiveQuery(async () => {
     const [month, items] = await Promise.all([db.months.get(monthId), listTxByMonth(monthId)]);
-    return { month, items };
+    return { monthId, month, items };
   }, [monthId]);
 
+  const ready = monthIdsQuery !== undefined && data?.monthId === monthId && categories !== undefined;
   const items = data?.items ?? [];
   const month = data?.month;
   const spentMinor = items.reduce((sum, tx) => sum + tx.amountMinor, 0);
@@ -48,7 +49,7 @@ export function Stats({ settings, today }: Props) {
       const key = tx.categoryId ?? NO_CATEGORY;
       totals.set(key, (totals.get(key) ?? 0) + tx.amountMinor);
     }
-    const categoryById = new Map(categories.map((category) => [category.id, category]));
+    const categoryById = new Map((categories ?? EMPTY_CATEGORIES).map((category) => [category.id, category]));
     return [...totals.entries()]
       .map(([id, total]) => ({
         id,
@@ -71,7 +72,7 @@ export function Stats({ settings, today }: Props) {
   const daysWithSpending = byDay.filter((value) => value > 0).length;
 
   return (
-    <Screen title={t('stats.title')} subtitle={month ? undefined : t('stats.noData')}>
+    <Screen title={t('stats.title')} subtitle={month ? undefined : t('stats.noData')} ready={ready}>
       <MonthSwitcher monthId={monthId} monthIds={monthIds} onChange={setSelected} />
 
       <div className="space-y-2.5 px-[var(--page-gutter)]">

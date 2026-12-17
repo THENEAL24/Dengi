@@ -11,7 +11,7 @@ import { List, ListRow } from '@/components/ui/List';
 import { Screen } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import { Sheet } from '@/components/ui/Sheet';
-import type { AmountRounding, Settings as SettingsRecord, Theme } from '@/db/db';
+import type { AmountRounding, Category, Settings as SettingsRecord, Theme } from '@/db/db';
 import {
   applyAmountRounding,
   applyMonthlyLimit,
@@ -22,7 +22,7 @@ import {
   updateSettings,
   type Snapshot,
 } from '@/db/repo';
-import { useCategories, useMonthView, useMonthRecord, useSavingsTotal } from '@/state/hooks';
+import { useMonthView } from '@/state/hooks';
 import { monthIdOf, monthTitle, todayIso } from '@/lib/date';
 import { strategyLabel } from '@/lib/savings-strategy';
 import { pluralDays } from '@/lib/plural';
@@ -36,14 +36,14 @@ import { currencySymbol, formatMoney } from '@/lib/money';
 import { haptic } from '@/lib/haptics';
 import { useTranslation } from '@/state/I18nContext';
 
-type Props = { settings: SettingsRecord; today: string };
+type Props = { settings: SettingsRecord; today: string; categories: Category[] | undefined; savings: number | undefined };
 
-export function Settings({ settings, today }: Props) {
+export function Settings({ settings, today, categories, savings }: Props) {
   const { t } = useTranslation();
-  const view = useMonthView(monthIdOf(today), today);
-  const month = useMonthRecord(monthIdOf(today));
-  const savings = useSavingsTotal();
-  const categories = useCategories();
+  const monthId = monthIdOf(today);
+  const view = useMonthView(monthId, today);
+  const month = view?.month;
+  const ready = view?.monthId === monthId && categories !== undefined && savings !== undefined;
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [limitOpen, setLimitOpen] = useState(false);
@@ -105,7 +105,7 @@ export function Settings({ settings, today }: Props) {
   };
 
   return (
-    <Screen title={t('settings.title')} showLocaleSwitcher>
+    <Screen title={t('settings.title')} showLocaleSwitcher ready={ready}>
       <List header={t('settings.section.budget')}>
         <ListRow
           label={t('settings.monthlyLimit')}
@@ -139,13 +139,13 @@ export function Settings({ settings, today }: Props) {
         />
         <ListRow
           label={t('settings.savings')}
-          value={fmt(savings, { cents: false })}
+          value={fmt(savings ?? 0, { cents: false })}
           chevron
           onClick={() => setSavingsOpen(true)}
         />
         <ListRow
           label={t('settings.categories')}
-          value={String(categories.length)}
+          value={String(categories?.length ?? 0)}
           chevron
           onClick={() => setCategoriesOpen(true)}
           last
@@ -274,7 +274,7 @@ export function Settings({ settings, today }: Props) {
             currency={currency}
             settings={settings}
             month={month}
-            savingsMinor={savings}
+            savingsMinor={savings ?? 0}
           />
         </>
       )}
@@ -285,7 +285,7 @@ export function Settings({ settings, today }: Props) {
           onClose={() => setBalanceOpen(false)}
           currency={currency}
           balanceMinor={math.balanceMinor}
-          savingsMinor={savings}
+          savingsMinor={savings ?? 0}
         />
       )}
 
@@ -293,7 +293,7 @@ export function Settings({ settings, today }: Props) {
         open={savingsOpen}
         onClose={() => setSavingsOpen(false)}
         currency={currency}
-        totalMinor={savings}
+        totalMinor={savings ?? 0}
         balanceMinor={math?.balanceMinor}
         onTransferToSavings={() => {
           setSavingsOpen(false);

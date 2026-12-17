@@ -13,7 +13,7 @@ import {
   ListIcon, PiggyIcon, PlusIcon, WalletIcon,
 } from '@/components/ui/icons';
 import { topUpAvailable } from '@/db/balanceActions';
-import type { Settings, Tx } from '@/db/db';
+import type { Category, Settings, Tx } from '@/db/db';
 import { listRecentTx } from '@/db/repo';
 import { effectiveAmountRounding } from '@/lib/currencies';
 import { cn } from '@/lib/cn';
@@ -21,26 +21,29 @@ import { dateWithWeekday, monthIdOf } from '@/lib/date';
 import { formatMoney } from '@/lib/money';
 import { pluralDays } from '@/lib/plural';
 import { useTranslation } from '@/state/I18nContext';
-import { useCategories, useMonthView, useSavingsTotal } from '@/state/hooks';
+import { EMPTY_CATEGORIES, useMonthView } from '@/state/hooks';
 
 type Props = {
   settings: Settings;
   today: string;
+  categories: Category[] | undefined;
+  savings: number | undefined;
   onAddExpense: () => void;
   onEditExpense: (tx: Tx) => void;
   onOpenHistory: () => void;
 };
 
-export function Today({ settings, today, onAddExpense, onEditExpense, onOpenHistory }: Props) {
+export function Today({ settings, today, categories, savings, onAddExpense, onEditExpense, onOpenHistory }: Props) {
   const { t } = useTranslation();
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingEntryDeletion | null>(null);
-  const view = useMonthView(monthIdOf(today), today);
-  const savings = useSavingsTotal();
-  const categories = useCategories();
-  const recent = useLiveQuery(() => listRecentTx(5), [], []);
-  const categoryById = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories]);
+  const monthId = monthIdOf(today);
+  const view = useMonthView(monthId, today);
+  const recentQuery = useLiveQuery(() => listRecentTx(5), []);
+  const recent = recentQuery ?? [];
+  const categoryById = useMemo(() => new Map((categories ?? EMPTY_CATEGORIES).map((category) => [category.id, category])), [categories]);
+  const ready = view?.monthId === monthId && recentQuery !== undefined && categories !== undefined && savings !== undefined;
 
   const math = view?.math;
   const currency = settings.currency;
@@ -53,7 +56,7 @@ export function Today({ settings, today, onAddExpense, onEditExpense, onOpenHist
     : '—';
 
   return (
-    <Screen title={t('tab.today')} subtitle={dateWithWeekday(today)}>
+    <Screen title={t('tab.today')} subtitle={dateWithWeekday(today)} ready={ready}>
       <div className="dashboard">
         <section className="balance-card" aria-label={t('app.available')}>
           <button type="button" className="balance-card-main pressable" onClick={() => setBalanceOpen(true)} disabled={!math}>
@@ -113,7 +116,7 @@ export function Today({ settings, today, onAddExpense, onEditExpense, onOpenHist
           <Metric
             icon={<PiggyIcon size={17} />}
             label={t('settings.savings')}
-            value={formatMoney(savings, currency, { cents: false })}
+            value={formatMoney(savings ?? 0, currency, { cents: false })}
             hint={
               math?.dailySavingsMinor
                 ? t('today.savingsAuto', { amount: formatMoney(math.dailySavingsMinor, currency, { cents: false }) })
@@ -198,7 +201,7 @@ export function Today({ settings, today, onAddExpense, onEditExpense, onOpenHist
           onClose={() => setBalanceOpen(false)}
           currency={currency}
           balanceMinor={math.balanceMinor}
-          savingsMinor={savings}
+          savingsMinor={savings ?? 0}
         />
       )}
 

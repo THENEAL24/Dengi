@@ -8,10 +8,10 @@ import { TxRow } from '@/components/TxRow';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Screen } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
-import type { Settings, Tx } from '@/db/db';
+import type { Category, Settings, Tx } from '@/db/db';
 import { db } from '@/db/db';
 import { listTopUpsByMonth, listTxByMonth } from '@/db/repo';
-import { useCategories, useMonthIds } from '@/state/hooks';
+import { EMPTY_CATEGORIES, useMonthIds } from '@/state/hooks';
 import { computeMonth } from '@/lib/budget';
 import { cn } from '@/lib/cn';
 import { currentMonthId, dayTitle, type IsoDate } from '@/lib/date';
@@ -22,14 +22,16 @@ import { useTranslation } from '@/state/I18nContext';
 type Props = {
   settings: Settings;
   today: string;
+  categories: Category[] | undefined;
   onEdit: (tx: Tx) => void;
 };
 
 type HistoryMode = 'expenses' | 'topups';
 
-export function History({ settings, today, onEdit }: Props) {
+export function History({ settings, today, categories, onEdit }: Props) {
   const { t } = useTranslation();
-  const monthIds = useMonthIds();
+  const monthIdsQuery = useMonthIds();
+  const monthIds = monthIdsQuery ?? [];
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setMode] = useState<HistoryMode>('expenses');
   const [pendingDelete, setPendingDelete] = useState<PendingEntryDeletion | null>(null);
@@ -41,11 +43,11 @@ export function History({ settings, today, onEdit }: Props) {
       listTxByMonth(monthId),
       listTopUpsByMonth(monthId),
     ]);
-    return { month, items, topUps };
+    return { monthId, month, items, topUps };
   }, [monthId]);
 
-  const categories = useCategories();
-  const categoryById = new Map(categories.map((category) => [category.id, category]));
+  const categoryById = new Map((categories ?? EMPTY_CATEGORIES).map((category) => [category.id, category]));
+  const ready = monthIdsQuery !== undefined && data?.monthId === monthId && categories !== undefined;
   const items = data?.items ?? [];
   const topUps = data?.topUps ?? [];
   const month = data?.month;
@@ -72,7 +74,7 @@ export function History({ settings, today, onEdit }: Props) {
         : pluralTopUp(listCount);
 
   return (
-    <Screen title={t('history.title')} subtitle={subtitle}>
+    <Screen title={t('history.title')} subtitle={subtitle} ready={ready}>
       <MonthSwitcher monthId={monthId} monthIds={monthIds} onChange={setSelected} />
 
       <div className="px-[var(--page-gutter)]">

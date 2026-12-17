@@ -1,16 +1,16 @@
-import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ExpenseSheet } from '@/components/ExpenseSheet';
 import { MonthCloseSheet } from '@/components/MonthCloseSheet';
-import { Screen } from '@/components/ui/Screen';
+import { ScreenReadyContext } from '@/components/ui/Screen';
 import { getTabIndex, TabBar, type TabKey } from '@/components/ui/TabBar';
-import type { Settings as SettingsRecord, Tx } from '@/db/db';
+import type { Category, Settings as SettingsRecord, Tx } from '@/db/db';
 import { syncAutoSavings } from '@/db/balanceActions';
 import { seedCategoriesIfEmpty } from '@/db/repo';
 import { hydrateExchangeRates, refreshExchangeRatesOnline } from '@/lib/exchangeRates';
 import { Onboarding } from '@/screens/Onboarding';
 import { Today } from '@/screens/Today';
-import { I18nProvider, useTranslation } from '@/state/I18nContext';
-import { useApplyTheme, useCategories, usePendingClose, useSettings, useToday } from '@/state/hooks';
+import { I18nProvider } from '@/state/I18nContext';
+import { EMPTY_CATEGORIES, useApplyTheme, useCategoryRecords, usePendingClose, useSavingsBalance, useSettings, useToday } from '@/state/hooks';
 
 const History = lazy(() => import('@/screens/History').then(({ History }) => ({ default: History })));
 const Stats = lazy(() => import('@/screens/Stats').then(({ Stats }) => ({ default: Stats })));
@@ -46,27 +46,20 @@ export function App() {
   );
 }
 
-type PageTransition = {
-  current: TabKey;
-  previous: TabKey | null;
-  direction: 'forward' | 'back';
-  id: number;
+type Navigation = {
+  shown: TabKey;
+  requested: TabKey;
+  movingTo: TabKey | null;
 };
 
 function Workspace({ settings }: { settings: SettingsRecord }) {
-  const { t } = useTranslation();
   const today = useToday();
-  const [selectedTab, setSelectedTab] = useState<TabKey>('today');
-  const [page, setPage] = useState<PageTransition>({
-    current: 'today', previous: null, direction: 'forward', id: 0,
+  const [navigation, setNavigation] = useState<Navigation>({
+    shown: 'today', requested: 'today', movingTo: null,
   });
-  const shownTab = useRef(page.current);
   const [expense, setExpense] = useState<{ key: number; open: boolean; editing: Tx | null } | null>(null);
-  const categories = useCategories();
-
-  useLayoutEffect(() => {
-    shownTab.current = page.current;
-  }, [page.current]);
+  const categories = useCategoryRecords();
+  const savings = useSavingsBalance();
 
   useEffect(() => {
     void syncAutoSavings(today);
@@ -81,52 +74,56 @@ function Workspace({ settings }: { settings: SettingsRecord }) {
   const closeExpense = useCallback(() => {
     setExpense((previous) => previous && { ...previous, open: false });
   }, []);
-  const navigate = useCallback((next: TabKey) => {
-    const from = shownTab.current;
-    setSelectedTab(next);
+  const navigate = useCallback((requested: TabKey) => {
     startTransition(() => {
-      setPage((current) => current.current === next ? current : {
-        current: next,
-        previous: from === next ? null : from,
-        direction: getTabIndex(next) > getTabIndex(from) ? 'forward' : 'back',
-        id: current.id + 1,
-      });
+      setNavigation((current) => current.requested === requested ? current : { ...current, requested });
     });
   }, []);
   const openHistory = useCallback(() => navigate('history'), [navigate]);
-  const visibleTabs = page.previous ? [page.previous, page.current] : [page.current];
+
+  const startPageTransition = useCallback((tab: TabKey) => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setNavigation((current) => {
+      if (current.movingTo || current.shown === tab || current.requested !== tab) return current;
+      return reducedMotion ? { ...current, shown: tab } : { ...current, movingTo: tab };
+    });
+  }, []);
+
+  const finishPageTransition = useCallback((tab: TabKey) => {
+    setNavigation((current) => current.movingTo === tab ? { ...current, shown: tab, movingTo: null } : current);
+  }, []);
+
+  const { shown, requested, movingTo } = navigation;
+  // Finish the current slide before presenting the most recently requested tab.
+  const next = movingTo ?? (requested !== shown ? requested : null);
+  const tabs = next ? [shown, next] : [shown];
+  const direction = next && getTabIndex(next) < getTabIndex(shown) ? 'back' : 'forward';
 
   return (
     <>
       <div className="app-layout">
-        <TabBar active={selectedTab} onChange={navigate} />
-        <div className="app-stage" data-direction={page.direction}>
-          <Suspense fallback={<Screen title={t(`tab.${selectedTab}`)} subtitle={<span role="status">{t('common.wait')}</span>}>{null}</Screen>}>
-            {visibleTabs.map((tab) => {
-              const leaving = tab === page.previous;
-              return (
-                <div
-                  key={tab}
-                  className="app-view"
-                  data-phase={page.previous ? (leaving ? 'leaving' : 'entering') : undefined}
-                  inert={leaving}
-                  onAnimationEnd={leaving ? (event) => {
-                    if (event.target !== event.currentTarget || event.animationName !== 'page-leave') return;
-                    setPage((current) => current.id === page.id ? { ...current, previous: null } : current);
-                  } : undefined}
-                >
-                  <ActiveScreen
-                    tab={tab}
-                    settings={settings}
-                    today={today}
-                    onAddExpense={openNewExpense}
-                    onEditExpense={openEditExpense}
-                    onOpenHistory={openHistory}
-                  />
-                </div>
-              );
-            })}
-          </Suspense>
+        <TabBar active={requested} onChange={navigate} />
+        <div className="app-stage" data-direction={direction}>
+          {tabs.map((tab) => (
+            <TabPage
+              key={tab}
+              tab={tab}
+              phase={tab === shown ? (movingTo ? 'leaving' : 'shown') : movingTo ? 'entering' : 'preparing'}
+              onReady={startPageTransition}
+              onFinish={finishPageTransition}
+            >
+              <ActiveScreen
+                tab={tab}
+                settings={settings}
+                today={today}
+                categories={categories}
+                savings={savings}
+                onAddExpense={openNewExpense}
+                onEditExpense={openEditExpense}
+                onOpenHistory={openHistory}
+              />
+            </TabPage>
+          ))}
         </div>
       </div>
       {expense && (
@@ -135,7 +132,7 @@ function Workspace({ settings }: { settings: SettingsRecord }) {
           open={expense.open}
           onClose={closeExpense}
           currency={settings.currency}
-          categories={categories}
+          categories={categories ?? EMPTY_CATEGORIES}
           editing={expense.editing}
         />
       )}
@@ -144,10 +141,39 @@ function Workspace({ settings }: { settings: SettingsRecord }) {
   );
 }
 
-const ActiveScreen = memo(function ActiveScreen({ tab, settings, today, onAddExpense, onEditExpense, onOpenHistory }: {
+function TabPage({ tab, phase, onReady, onFinish, children }: {
+  tab: TabKey;
+  phase: 'shown' | 'preparing' | 'entering' | 'leaving';
+  onReady: (tab: TabKey) => void;
+  onFinish: (tab: TabKey) => void;
+  children: ReactNode;
+}) {
+  const ready = useCallback(() => onReady(tab), [onReady, tab]);
+
+  return (
+    <div
+      className="app-view"
+      data-phase={phase}
+      inert={phase === 'preparing' || phase === 'leaving'}
+      onAnimationEnd={(event) => {
+        if (phase === 'entering' && event.target === event.currentTarget && event.animationName === 'page-enter') {
+          onFinish(tab);
+        }
+      }}
+    >
+      <ScreenReadyContext.Provider value={ready}>
+        <Suspense fallback={null}>{children}</Suspense>
+      </ScreenReadyContext.Provider>
+    </div>
+  );
+}
+
+const ActiveScreen = memo(function ActiveScreen({ tab, settings, today, categories, savings, onAddExpense, onEditExpense, onOpenHistory }: {
   tab: TabKey;
   settings: SettingsRecord;
   today: string;
+  categories: Category[] | undefined;
+  savings: number | undefined;
   onAddExpense: () => void;
   onEditExpense: (tx: Tx) => void;
   onOpenHistory: () => void;
@@ -158,17 +184,19 @@ const ActiveScreen = memo(function ActiveScreen({ tab, settings, today, onAddExp
         <Today
           settings={settings}
           today={today}
+          categories={categories}
+          savings={savings}
           onAddExpense={onAddExpense}
           onEditExpense={onEditExpense}
           onOpenHistory={onOpenHistory}
         />
       );
     case 'history':
-      return <History settings={settings} today={today} onEdit={onEditExpense} />;
+      return <History settings={settings} today={today} categories={categories} onEdit={onEditExpense} />;
     case 'stats':
-      return <Stats settings={settings} today={today} />;
+      return <Stats settings={settings} today={today} categories={categories} />;
     case 'settings':
-      return <Settings settings={settings} today={today} />;
+      return <Settings settings={settings} today={today} categories={categories} savings={savings} />;
   }
 });
 

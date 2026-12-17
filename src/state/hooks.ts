@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Category, type Settings, type Theme } from '@/db/db';
+import { db, type Category, type MonthRecord, type Settings, type Theme } from '@/db/db';
 import { findPendingClose } from '@/db/monthActions';
 import { listCategories, savingsTotal } from '@/db/repo';
 import { computeMonth, type MonthMath } from '@/lib/budget';
@@ -11,14 +11,22 @@ export function useSettings(): { value: Settings | undefined } | undefined {
   return useLiveQuery(async () => ({ value: await db.settings.get(1) }), []);
 }
 
-const EMPTY_CATEGORIES: Category[] = [];
+export const EMPTY_CATEGORIES: Category[] = [];
+
+export function useCategoryRecords() {
+  return useLiveQuery(listCategories, []);
+}
 
 export function useCategories() {
-  return useLiveQuery(listCategories, [], EMPTY_CATEGORIES);
+  return useCategoryRecords() ?? EMPTY_CATEGORIES;
+}
+
+export function useSavingsBalance() {
+  return useLiveQuery(savingsTotal, []);
 }
 
 export function useSavingsTotal() {
-  return useLiveQuery(() => savingsTotal(), [], 0);
+  return useSavingsBalance() ?? 0;
 }
 
 /** Дата обновляется при возврате в приложение — PWA часто висит открытой сутками. */
@@ -42,6 +50,7 @@ export function useToday(): string {
 
 export type MonthView = {
   monthId: MonthId;
+  month: MonthRecord | undefined;
   math: MonthMath | null;
   spentTodayMinor: number;
 };
@@ -50,7 +59,7 @@ export function useMonthView(monthId: MonthId, today: string): MonthView | undef
   return useLiveQuery(async () => {
     return db.transaction('r', db.months, db.settings, db.tx, async () => {
       const [month, settings] = await Promise.all([db.months.get(monthId), db.settings.get(1)]);
-      if (!month) return { monthId, math: null, spentTodayMinor: 0 };
+      if (!month) return { monthId, month, math: null, spentTodayMinor: 0 };
 
       const items = await db.tx.where('monthId').equals(monthId).toArray();
       let spentMinor = 0;
@@ -61,6 +70,7 @@ export function useMonthView(monthId: MonthId, today: string): MonthView | undef
       }
       return {
         monthId,
+        month,
         math: computeMonth(month, spentMinor, today, { dailyAccrualMinor: settings?.dailyAccrualMinor }),
         spentTodayMinor,
       };
@@ -73,15 +83,11 @@ export function usePendingClose(today: string) {
   return useLiveQuery(() => findPendingClose(today), [today]);
 }
 
-export function useMonthRecord(monthId: MonthId) {
-  return useLiveQuery(() => db.months.get(monthId), [monthId]);
-}
-
 export function useMonthIds() {
   return useLiveQuery(async () => {
     const months = await db.months.toArray();
     return months.map((month) => month.id).sort((a, b) => (a < b ? 1 : -1));
-  }, [], []);
+  }, []);
 }
 
 /** Тема пишется в localStorage, чтобы index.html мог применить её до первой краски. */
