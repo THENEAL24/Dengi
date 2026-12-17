@@ -2,7 +2,7 @@ import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useState
 import { ExpenseSheet } from '@/components/ExpenseSheet';
 import { MonthCloseSheet } from '@/components/MonthCloseSheet';
 import { ScreenReadyContext } from '@/components/ui/Screen';
-import { getTabIndex, TabBar, type TabKey } from '@/components/ui/TabBar';
+import { TabBar, type TabKey } from '@/components/ui/TabBar';
 import type { Category, Settings as SettingsRecord, Tx } from '@/db/db';
 import { syncAutoSavings } from '@/db/balanceActions';
 import { seedCategoriesIfEmpty } from '@/db/repo';
@@ -49,13 +49,13 @@ export function App() {
 type Navigation = {
   shown: TabKey;
   requested: TabKey;
-  movingTo: TabKey | null;
+  hasNavigated: boolean;
 };
 
 function Workspace({ settings }: { settings: SettingsRecord }) {
   const today = useToday();
   const [navigation, setNavigation] = useState<Navigation>({
-    shown: 'today', requested: 'today', movingTo: null,
+    shown: 'today', requested: 'today', hasNavigated: false,
   });
   const [expense, setExpense] = useState<{ key: number; open: boolean; editing: Tx | null } | null>(null);
   const categories = useCategoryRecords();
@@ -81,36 +81,27 @@ function Workspace({ settings }: { settings: SettingsRecord }) {
   }, []);
   const openHistory = useCallback(() => navigate('history'), [navigate]);
 
-  const startPageTransition = useCallback((tab: TabKey) => {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const showPage = useCallback((tab: TabKey) => {
     setNavigation((current) => {
-      if (current.movingTo || current.shown === tab || current.requested !== tab) return current;
-      return reducedMotion ? { ...current, shown: tab } : { ...current, movingTo: tab };
+      if (current.shown === tab || current.requested !== tab) return current;
+      return { ...current, shown: tab, hasNavigated: true };
     });
   }, []);
 
-  const finishPageTransition = useCallback((tab: TabKey) => {
-    setNavigation((current) => current.movingTo === tab ? { ...current, shown: tab, movingTo: null } : current);
-  }, []);
-
-  const { shown, requested, movingTo } = navigation;
-  // Finish the current slide before presenting the most recently requested tab.
-  const next = movingTo ?? (requested !== shown ? requested : null);
-  const tabs = next ? [shown, next] : [shown];
-  const direction = next && getTabIndex(next) < getTabIndex(shown) ? 'back' : 'forward';
+  const { shown, requested, hasNavigated } = navigation;
+  const tabs = requested === shown ? [shown] : [shown, requested];
 
   return (
     <>
       <div className="app-layout">
         <TabBar active={requested} onChange={navigate} />
-        <div className="app-stage" data-direction={direction}>
+        <div className="app-stage">
           {tabs.map((tab) => (
             <TabPage
               key={tab}
               tab={tab}
-              phase={tab === shown ? (movingTo ? 'leaving' : 'shown') : movingTo ? 'entering' : 'preparing'}
-              onReady={startPageTransition}
-              onFinish={finishPageTransition}
+              phase={tab === shown ? (hasNavigated ? 'entering' : 'shown') : 'preparing'}
+              onReady={showPage}
             >
               <ActiveScreen
                 tab={tab}
@@ -141,11 +132,10 @@ function Workspace({ settings }: { settings: SettingsRecord }) {
   );
 }
 
-function TabPage({ tab, phase, onReady, onFinish, children }: {
+function TabPage({ tab, phase, onReady, children }: {
   tab: TabKey;
-  phase: 'shown' | 'preparing' | 'entering' | 'leaving';
+  phase: 'shown' | 'preparing' | 'entering';
   onReady: (tab: TabKey) => void;
-  onFinish: (tab: TabKey) => void;
   children: ReactNode;
 }) {
   const ready = useCallback(() => onReady(tab), [onReady, tab]);
@@ -154,12 +144,7 @@ function TabPage({ tab, phase, onReady, onFinish, children }: {
     <div
       className="app-view"
       data-phase={phase}
-      inert={phase === 'preparing' || phase === 'leaving'}
-      onAnimationEnd={(event) => {
-        if (phase === 'entering' && event.target === event.currentTarget && event.animationName === 'page-enter') {
-          onFinish(tab);
-        }
-      }}
+      inert={phase === 'preparing'}
     >
       <ScreenReadyContext.Provider value={ready}>
         <Suspense fallback={null}>{children}</Suspense>

@@ -12,10 +12,6 @@ const tabs = [
   { key: 'settings', labelKey: 'tab.settings', Icon: GearIcon },
 ] as const;
 
-export function getTabIndex(key: TabKey): number {
-  return tabs.findIndex((tab) => tab.key === key);
-}
-
 type Props = {
   active: TabKey;
   onChange: (key: TabKey) => void;
