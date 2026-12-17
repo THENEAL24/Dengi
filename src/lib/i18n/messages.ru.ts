@@ -225,6 +225,8 @@ export const ruMessages: Record<string, string> = {
   'expense.recordedAt': "Записано в {time}",
   'expense.dateAria': "Дата траты",
   'expense.deleteAria': "Удалить трату",
+  'expense.deleteTitle': "Удалить трату?",
+  'expense.deleteMessage': "Трата на {amount} будет удалена из истории.",
   'expense.notePlaceholder': "На что потратил?",
   'expense.defaultTitle': "Трата",
   'balance.title': "Доступные средства",

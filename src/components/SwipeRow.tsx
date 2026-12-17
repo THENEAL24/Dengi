@@ -15,7 +15,11 @@ type Gesture = {
   dragging: boolean;
 };
 
-export function SwipeRow({ children, onDelete }: { children: ReactNode; onDelete: () => void }) {
+export function SwipeRow({ children, onDelete, deleteLabel }: {
+  children: ReactNode;
+  onDelete: () => void;
+  deleteLabel?: string;
+}) {
   const { t } = useTranslation();
   const surface = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -86,9 +90,9 @@ export function SwipeRow({ children, onDelete }: { children: ReactNode; onDelete
         className="swipe-delete"
         tabIndex={raised ? 0 : -1}
         aria-hidden={!raised}
-        aria-label={t('common.delete')}
+        aria-label={deleteLabel ?? t('common.delete')}
       >
-        <TrashIcon size={21} />
+        {deleteLabel ?? <TrashIcon size={21} />}
       </button>
       <div
         ref={surface}

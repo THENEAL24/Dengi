@@ -2,6 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AmountSheet } from '@/components/AmountSheet';
 import { BalanceSheet } from '@/components/BalanceSheet';
+import { ConfirmSheet } from '@/components/ConfirmSheet';
+import { SwipeRow } from '@/components/SwipeRow';
 import { TxRow } from '@/components/TxRow';
 import { Button } from '@/components/ui/Button';
 import { GlassCard } from '@/components/ui/GlassCard';
@@ -12,7 +14,7 @@ import {
 } from '@/components/ui/icons';
 import { topUpAvailable } from '@/db/balanceActions';
 import type { Settings, Tx } from '@/db/db';
-import { listRecentTx } from '@/db/repo';
+import { deleteTx, listRecentTx } from '@/db/repo';
 import { effectiveAmountRounding } from '@/lib/currencies';
 import { cn } from '@/lib/cn';
 import { dateWithWeekday, monthIdOf } from '@/lib/date';
@@ -33,6 +35,7 @@ export function Today({ settings, today, onAddExpense, onEditExpense, onOpenHist
   const { t } = useTranslation();
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [topUpOpen, setTopUpOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{ id: number; amountMinor: number; open: boolean } | null>(null);
   const view = useMonthView(monthIdOf(today), today);
   const savings = useSavingsTotal();
   const categories = useCategories();
@@ -141,14 +144,21 @@ export function Today({ settings, today, onAddExpense, onEditExpense, onOpenHist
           ) : (
             <GlassCard padded={false} className="overflow-hidden">
               {recent.map((tx, index) => (
-                <TxRow
+                <SwipeRow
                   key={tx.id}
-                  tx={tx}
-                  category={tx.categoryId ? categoryById.get(tx.categoryId) : undefined}
-                  currency={currency}
-                  last={index === recent.length - 1}
-                  onClick={() => onEditExpense(tx)}
-                />
+                  deleteLabel={t('common.delete')}
+                  onDelete={() => {
+                    if (tx.id !== undefined) setPendingDelete({ id: tx.id, amountMinor: tx.amountMinor, open: true });
+                  }}
+                >
+                  <TxRow
+                    tx={tx}
+                    category={tx.categoryId ? categoryById.get(tx.categoryId) : undefined}
+                    currency={currency}
+                    last={index === recent.length - 1}
+                    onClick={() => onEditExpense(tx)}
+                  />
+                </SwipeRow>
               ))}
             </GlassCard>
           )}
@@ -173,6 +183,18 @@ export function Today({ settings, today, onAddExpense, onEditExpense, onOpenHist
           </div>
         )}
       </div>
+
+      {pendingDelete && (
+        <ConfirmSheet
+          open={pendingDelete.open}
+          onClose={() => setPendingDelete({ ...pendingDelete, open: false })}
+          title={t('expense.deleteTitle')}
+          message={t('expense.deleteMessage', { amount: formatMoney(pendingDelete.amountMinor, currency) })}
+          confirmLabel={t('common.delete')}
+          destructive
+          onConfirm={() => deleteTx(pendingDelete.id)}
+        />
+      )}
 
       {math && (
         <BalanceSheet

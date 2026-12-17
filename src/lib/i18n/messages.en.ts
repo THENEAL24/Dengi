@@ -225,6 +225,8 @@ export const enMessages: Record<string, string> = {
   'expense.recordedAt': "Recorded at {time}",
   'expense.dateAria': "Expense date",
   'expense.deleteAria': "Delete expense",
+  'expense.deleteTitle': "Delete this expense?",
+  'expense.deleteMessage': "This {amount} expense will be removed from history.",
   'expense.notePlaceholder': "What was it for?",
   'expense.defaultTitle': "Expense",
   'balance.title': "Available funds",
