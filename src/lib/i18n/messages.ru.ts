@@ -309,6 +309,8 @@ export const ruMessages: Record<string, string> = {
   'monthSwitcher.prev': "Предыдущий месяц",
   'monthSwitcher.next': "Следующий месяц",
   'topUp.defaultTitle': "Зачисление на доступные",
+  'topUp.deleteTitle': "Удалить зачисление?",
+  'topUp.deleteMessage': "Зачисление на {amount} будет удалено из истории.",
   'keypad.deleteAria': "Удалить",
   'keypad.decimalAria': "Запятая",
   'currency.name.RUB': "Российский рубль",

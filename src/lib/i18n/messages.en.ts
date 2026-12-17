@@ -309,6 +309,8 @@ export const enMessages: Record<string, string> = {
   'monthSwitcher.prev': "Previous month",
   'monthSwitcher.next': "Next month",
   'topUp.defaultTitle': "Top-up to available",
+  'topUp.deleteTitle': "Delete this top-up?",
+  'topUp.deleteMessage': "This {amount} top-up will be removed from history.",
   'keypad.deleteAria': "Delete",
   'keypad.decimalAria': "Decimal",
   'currency.name.RUB': "Russian ruble",

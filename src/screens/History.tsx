@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { EntryDeleteSheet, type PendingEntryDeletion } from '@/components/EntryDeleteSheet';
 import { MonthSwitcher } from '@/components/MonthSwitcher';
 import { SwipeRow } from '@/components/SwipeRow';
 import { TopUpRow } from '@/components/TopUpRow';
@@ -9,7 +10,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import type { Settings, Tx } from '@/db/db';
 import { db } from '@/db/db';
-import { deleteTopUp, deleteTx, listTopUpsByMonth, listTxByMonth } from '@/db/repo';
+import { listTopUpsByMonth, listTxByMonth } from '@/db/repo';
 import { useCategories, useMonthIds } from '@/state/hooks';
 import { computeMonth } from '@/lib/budget';
 import { cn } from '@/lib/cn';
@@ -31,6 +32,7 @@ export function History({ settings, today, onEdit }: Props) {
   const monthIds = useMonthIds();
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setMode] = useState<HistoryMode>('expenses');
+  const [pendingDelete, setPendingDelete] = useState<PendingEntryDeletion | null>(null);
   const monthId = selected ?? monthIds[0] ?? currentMonthId();
 
   const data = useLiveQuery(async () => {
@@ -54,6 +56,12 @@ export function History({ settings, today, onEdit }: Props) {
 
   const expenseGroups = useMemo(() => groupByDate(items), [items]);
   const topUpGroups = useMemo(() => groupByDate(topUps), [topUps]);
+
+  const requestDeletion = (kind: PendingEntryDeletion['kind'], entry: { id?: number; amountMinor: number }) => {
+    if (entry.id !== undefined) {
+      setPendingDelete({ kind, id: entry.id, amountMinor: entry.amountMinor, open: true });
+    }
+  };
 
   const listCount = mode === 'expenses' ? items.length : topUps.length;
   const subtitle =
@@ -154,7 +162,11 @@ export function History({ settings, today, onEdit }: Props) {
                 currency={settings.currency}
               >
                 {dayItems.map((tx, index) => (
-                  <SwipeRow key={tx.id} onDelete={() => tx.id && void deleteTx(tx.id)}>
+                  <SwipeRow
+                    key={tx.id}
+                    deleteLabel={t('common.delete')}
+                    onDelete={() => requestDeletion('expense', tx)}
+                  >
                     <TxRow
                       tx={tx}
                       category={tx.categoryId ? categoryById.get(tx.categoryId) : undefined}
@@ -185,7 +197,11 @@ export function History({ settings, today, onEdit }: Props) {
               signedTotal
             >
               {dayItems.map((entry, index) => (
-                <SwipeRow key={entry.id} onDelete={() => entry.id && void deleteTopUp(entry.id)}>
+                <SwipeRow
+                  key={entry.id}
+                  deleteLabel={t('common.delete')}
+                  onDelete={() => requestDeletion('topUp', entry)}
+                >
                   <TopUpRow
                     topUp={entry}
                     currency={settings.currency}
@@ -197,6 +213,12 @@ export function History({ settings, today, onEdit }: Props) {
           ))
         )}
       </div>
+
+      <EntryDeleteSheet
+        entry={pendingDelete}
+        currency={settings.currency}
+        onClose={() => setPendingDelete((entry) => entry && { ...entry, open: false })}
+      />
     </Screen>
   );
 }

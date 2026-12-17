@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AmountSheet } from '@/components/AmountSheet';
 import { BalanceSheet } from '@/components/BalanceSheet';
-import { ConfirmSheet } from '@/components/ConfirmSheet';
+import { EntryDeleteSheet, type PendingEntryDeletion } from '@/components/EntryDeleteSheet';
 import { SwipeRow } from '@/components/SwipeRow';
 import { TxRow } from '@/components/TxRow';
 import { Button } from '@/components/ui/Button';
@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/icons';
 import { topUpAvailable } from '@/db/balanceActions';
 import type { Settings, Tx } from '@/db/db';
-import { deleteTx, listRecentTx } from '@/db/repo';
+import { listRecentTx } from '@/db/repo';
 import { effectiveAmountRounding } from '@/lib/currencies';
 import { cn } from '@/lib/cn';
 import { dateWithWeekday, monthIdOf } from '@/lib/date';
@@ -35,7 +35,7 @@ export function Today({ settings, today, onAddExpense, onEditExpense, onOpenHist
   const { t } = useTranslation();
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [topUpOpen, setTopUpOpen] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<{ id: number; amountMinor: number; open: boolean } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<PendingEntryDeletion | null>(null);
   const view = useMonthView(monthIdOf(today), today);
   const savings = useSavingsTotal();
   const categories = useCategories();
@@ -148,7 +148,9 @@ export function Today({ settings, today, onAddExpense, onEditExpense, onOpenHist
                   key={tx.id}
                   deleteLabel={t('common.delete')}
                   onDelete={() => {
-                    if (tx.id !== undefined) setPendingDelete({ id: tx.id, amountMinor: tx.amountMinor, open: true });
+                    if (tx.id !== undefined) {
+                      setPendingDelete({ id: tx.id, kind: 'expense', amountMinor: tx.amountMinor, open: true });
+                    }
                   }}
                 >
                   <TxRow
@@ -184,17 +186,11 @@ export function Today({ settings, today, onAddExpense, onEditExpense, onOpenHist
         )}
       </div>
 
-      {pendingDelete && (
-        <ConfirmSheet
-          open={pendingDelete.open}
-          onClose={() => setPendingDelete({ ...pendingDelete, open: false })}
-          title={t('expense.deleteTitle')}
-          message={t('expense.deleteMessage', { amount: formatMoney(pendingDelete.amountMinor, currency) })}
-          confirmLabel={t('common.delete')}
-          destructive
-          onConfirm={() => deleteTx(pendingDelete.id)}
-        />
-      )}
+      <EntryDeleteSheet
+        entry={pendingDelete}
+        currency={currency}
+        onClose={() => setPendingDelete((entry) => entry && { ...entry, open: false })}
+      />
 
       {math && (
         <BalanceSheet

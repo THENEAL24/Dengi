@@ -326,6 +326,8 @@ const ru = {
   'monthSwitcher.prev': 'Предыдущий месяц',
   'monthSwitcher.next': 'Следующий месяц',
   'topUp.defaultTitle': 'Зачисление на доступные',
+  'topUp.deleteTitle': 'Удалить зачисление?',
+  'topUp.deleteMessage': 'Зачисление на {amount} будет удалено из истории.',
   'keypad.deleteAria': 'Удалить',
   'keypad.decimalAria': 'Запятая',
 };
@@ -646,6 +648,8 @@ const en = {
   'monthSwitcher.prev': 'Previous month',
   'monthSwitcher.next': 'Next month',
   'topUp.defaultTitle': 'Top-up to available',
+  'topUp.deleteTitle': 'Delete this top-up?',
+  'topUp.deleteMessage': 'This {amount} top-up will be removed from history.',
   'keypad.deleteAria': 'Delete',
   'keypad.decimalAria': 'Decimal',
 };
