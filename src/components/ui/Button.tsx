@@ -13,7 +13,7 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const variants: Record<Variant, string> = {
-  filled: 'bg-[var(--link)] text-white font-semibold',
+  filled: 'bg-[var(--link-fill)] text-[var(--link-ink)] font-semibold',
   tinted: 'bg-[var(--fill-secondary)] text-[var(--link)] font-semibold',
   plain: 'text-[var(--link)] font-medium',
   destructive: 'bg-[var(--fill-secondary)] text-[var(--negative)] font-semibold',

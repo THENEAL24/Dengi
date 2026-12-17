@@ -10,12 +10,11 @@ type ListProps = {
   className?: string;
 };
 
-/** Inset grouped list как в iOS Settings */
 export function List({ children, header, footer, className }: ListProps) {
   return (
     <section className={cn('px-[var(--page-gutter)]', className)}>
       {header && (
-        <h3 className="px-3 pt-4 pb-1.5 text-[13px] font-medium tracking-wide text-[var(--label-secondary)] uppercase">
+        <h3 className="px-2 pt-5 pb-2.5 text-[12px] font-bold tracking-wider text-[var(--label-secondary)] uppercase">
           {header}
         </h3>
       )}
@@ -48,39 +47,41 @@ export function ListRow({
   destructive,
   last,
 }: RowProps) {
-  const interactive = Boolean(onClick);
+  const Row = onClick ? 'button' : 'div';
   return (
-    <div
-      role={interactive ? 'button' : undefined}
-      tabIndex={interactive ? 0 : undefined}
+    <Row
+      type={onClick ? 'button' : undefined}
       onClick={
-        interactive
+        onClick
           ? () => {
               haptic('light');
-              onClick?.();
+              onClick();
             }
           : undefined
       }
       className={cn(
-        'flex min-h-[50px] items-center gap-3 px-4 py-2.5',
+        'flex min-h-[54px] w-full items-center gap-3 px-4 py-2.5 text-left',
         !last && 'hairline-b',
-        interactive && 'active:bg-[var(--fill-tertiary)]',
+        onClick && 'row-interactive transition-colors active:bg-[var(--fill-tertiary)]',
         destructive && 'text-[var(--negative)]',
       )}
     >
       {icon && (
         <span
-          className="flex size-[29px] shrink-0 items-center justify-center rounded-[8px] text-white"
-          style={{ backgroundColor: iconColor ?? 'var(--ios-gray)' }}
+          className="flex size-8 shrink-0 items-center justify-center rounded-[9px]"
+          style={{
+            backgroundColor: `color-mix(in srgb, ${iconColor ?? 'var(--link)'} 18%, var(--surface))`,
+            color: 'var(--link)',
+          }}
         >
           {icon}
         </span>
       )}
-      <span className="min-w-0 flex-1 truncate text-[17px]">{label}</span>
+      <span className="min-w-0 flex-1 text-[15px] leading-snug">{label}</span>
       {value !== undefined && (
-        <span className="money shrink-0 text-[17px] text-[var(--label-secondary)]">{value}</span>
+        <span className="money max-w-[43%] shrink-0 text-right text-[15px] text-[var(--label-secondary)]">{value}</span>
       )}
       {chevron && <ChevronRightIcon size={18} className="shrink-0 text-[var(--label-tertiary)]" />}
-    </div>
+    </Row>
   );
 }

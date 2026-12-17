@@ -15,9 +15,10 @@ export default defineConfig(async () => ({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: null,
-      includeAssets: ['icons/apple-touch-icon.png', 'icons/favicon.svg'],
+      includeAssets: ['icons/apple-touch-icon.png', 'icons/favicon.png'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webmanifest}'],
+        globIgnores: ['icons/*-source.svg', 'icons/favicon.svg'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
         clientsClaim: true,
@@ -33,8 +34,8 @@ export default defineConfig(async () => ({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#1a1a20',
-        theme_color: '#1a1a20',
+        background_color: '#100e19',
+        theme_color: '#100e19',
         categories: ['finance', 'productivity'],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },

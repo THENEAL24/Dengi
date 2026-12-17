@@ -10,7 +10,7 @@ import { Segmented } from '@/components/ui/Segmented';
 import type { Settings, Tx } from '@/db/db';
 import { db } from '@/db/db';
 import { deleteTopUp, deleteTx, listTopUpsByMonth, listTxByMonth } from '@/db/repo';
-import { useCategories, useMonthIds, useToday } from '@/state/hooks';
+import { useCategories, useMonthIds } from '@/state/hooks';
 import { computeMonth } from '@/lib/budget';
 import { cn } from '@/lib/cn';
 import { currentMonthId, dayTitle, type IsoDate } from '@/lib/date';
@@ -20,14 +20,14 @@ import { useTranslation } from '@/state/I18nContext';
 
 type Props = {
   settings: Settings;
+  today: string;
   onEdit: (tx: Tx) => void;
 };
 
 type HistoryMode = 'expenses' | 'topups';
 
-export function History({ settings, onEdit }: Props) {
+export function History({ settings, today, onEdit }: Props) {
   const { t } = useTranslation();
-  const today = useToday();
   const monthIds = useMonthIds();
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setMode] = useState<HistoryMode>('expenses');
@@ -125,9 +125,9 @@ export function History({ settings, onEdit }: Props) {
           {mode === 'expenses' && math && month?.status !== 'closed' && (
             <div className="mt-3 h-[6px] overflow-hidden rounded-full bg-[var(--fill-tertiary)]">
               <div
-                className="h-full rounded-full transition-[width] duration-500"
+                className="h-full origin-left rounded-full transition-transform duration-300"
                 style={{
-                  width: `${Math.min(100, (spentMinor / Math.max(1, math.monthAllowanceMinor)) * 100)}%`,
+                  transform: `scaleX(${Math.min(1, spentMinor / Math.max(1, math.monthAllowanceMinor))})`,
                   backgroundColor:
                     spentMinor > math.monthAllowanceMinor ? 'var(--negative)' : 'var(--accent)',
                 }}
@@ -137,64 +137,66 @@ export function History({ settings, onEdit }: Props) {
         </GlassCard>
       </div>
 
-      {mode === 'expenses' ? (
-        expenseGroups.length === 0 ? (
+      <div key={`${mode}-${monthId}`} className="tab-content">
+        {mode === 'expenses' ? (
+          expenseGroups.length === 0 ? (
+            <div className="px-[var(--page-gutter)] pt-3">
+              <GlassCard className="text-center">
+                <p className="text-[15px] text-[var(--label-secondary)]">{t('history.noExpensesMonth')}</p>
+              </GlassCard>
+            </div>
+          ) : (
+            expenseGroups.map(([date, dayItems]) => (
+              <DaySection
+                key={date}
+                date={date}
+                dayTotal={dayItems.reduce((sum, tx) => sum + tx.amountMinor, 0)}
+                currency={settings.currency}
+              >
+                {dayItems.map((tx, index) => (
+                  <SwipeRow key={tx.id} onDelete={() => tx.id && void deleteTx(tx.id)}>
+                    <TxRow
+                      tx={tx}
+                      category={tx.categoryId ? categoryById.get(tx.categoryId) : undefined}
+                      currency={settings.currency}
+                      last={index === dayItems.length - 1}
+                      onClick={() => onEdit(tx)}
+                    />
+                  </SwipeRow>
+                ))}
+              </DaySection>
+            ))
+          )
+        ) : topUpGroups.length === 0 ? (
           <div className="px-[var(--page-gutter)] pt-3">
             <GlassCard className="text-center">
-              <p className="text-[15px] text-[var(--label-secondary)]">{t('history.noExpensesMonth')}</p>
+              <p className="text-[15px] text-[var(--label-secondary)]">
+                {t('history.noTopUpsMonth')}
+              </p>
             </GlassCard>
           </div>
         ) : (
-          expenseGroups.map(([date, dayItems]) => (
+          topUpGroups.map(([date, dayItems]) => (
             <DaySection
               key={date}
               date={date}
-              dayTotal={dayItems.reduce((sum, tx) => sum + tx.amountMinor, 0)}
+              dayTotal={dayItems.reduce((sum, entry) => sum + entry.amountMinor, 0)}
               currency={settings.currency}
+              signedTotal
             >
-              {dayItems.map((tx, index) => (
-                <SwipeRow key={tx.id} onDelete={() => tx.id && void deleteTx(tx.id)}>
-                  <TxRow
-                    tx={tx}
-                    category={tx.categoryId ? categoryById.get(tx.categoryId) : undefined}
+              {dayItems.map((entry, index) => (
+                <SwipeRow key={entry.id} onDelete={() => entry.id && void deleteTopUp(entry.id)}>
+                  <TopUpRow
+                    topUp={entry}
                     currency={settings.currency}
                     last={index === dayItems.length - 1}
-                    onClick={() => onEdit(tx)}
                   />
                 </SwipeRow>
               ))}
             </DaySection>
           ))
-        )
-      ) : topUpGroups.length === 0 ? (
-        <div className="px-[var(--page-gutter)] pt-3">
-          <GlassCard className="text-center">
-            <p className="text-[15px] text-[var(--label-secondary)]">
-              {t('history.noTopUpsMonth')}
-            </p>
-          </GlassCard>
-        </div>
-      ) : (
-        topUpGroups.map(([date, dayItems]) => (
-          <DaySection
-            key={date}
-            date={date}
-            dayTotal={dayItems.reduce((sum, entry) => sum + entry.amountMinor, 0)}
-            currency={settings.currency}
-            signedTotal
-          >
-            {dayItems.map((entry, index) => (
-              <SwipeRow key={entry.id} onDelete={() => entry.id && void deleteTopUp(entry.id)}>
-                <TopUpRow
-                  topUp={entry}
-                  currency={settings.currency}
-                  last={index === dayItems.length - 1}
-                />
-              </SwipeRow>
-            ))}
-          </DaySection>
-        ))
-      )}
+        )}
+      </div>
     </Screen>
   );
 }

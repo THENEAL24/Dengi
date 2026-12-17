@@ -13,18 +13,17 @@ import { haptic } from '@/lib/haptics';
 import { currentMonthId, dayOf, dayTitle, daysInMonth, weekdayShort, type IsoDate } from '@/lib/date';
 import { pluralDays } from '@/lib/plural';
 import { formatCompact, formatMoney } from '@/lib/money';
-import { useCategories, useMonthIds, useToday } from '@/state/hooks';
+import { useCategories, useMonthIds } from '@/state/hooks';
 
 import { useTranslation } from '@/state/I18nContext';
 
-type Props = { settings: Settings };
+type Props = { settings: Settings; today: string };
 type Mode = 'categories' | 'days';
 
 const NO_CATEGORY = -1;
 
-export function Stats({ settings }: Props) {
+export function Stats({ settings, today }: Props) {
   const { t } = useTranslation();
-  const today = useToday();
   const monthIds = useMonthIds();
   const categories = useCategories();
   const [selected, setSelected] = useState<string | null>(null);
@@ -137,47 +136,49 @@ export function Stats({ settings }: Props) {
           ]}
         />
 
-        {spentMinor === 0 ? (
-          <GlassCard className="text-center">
-            <p className="text-[15px] text-[var(--label-secondary)]">
-              {t('stats.noExpenses')}
-            </p>
-          </GlassCard>
-        ) : mode === 'categories' ? (
-          <GlassCard>
-            <div className="flex justify-center py-1">
-              <Donut
-                segments={byCategory.map((entry) => ({
-                  value: entry.total,
-                  color: entry.category?.color ?? 'var(--ios-gray)',
-                }))}
-                total={spentMinor}
-                centerLabel={formatCompact(spentMinor, currency)}
-              />
-            </div>
-
-            <div className="mt-3 space-y-2.5">
-              {byCategory.map((entry) => (
-                <CategoryBar
-                  key={entry.id}
-                  category={entry.category}
-                  total={entry.total}
-                  share={entry.total / spentMinor}
-                  currency={currency}
+        <div key={`${mode}-${monthId}`} className="tab-content">
+          {spentMinor === 0 ? (
+            <GlassCard className="text-center">
+              <p className="text-[15px] text-[var(--label-secondary)]">
+                {t('stats.noExpenses')}
+              </p>
+            </GlassCard>
+          ) : mode === 'categories' ? (
+            <GlassCard>
+              <div className="flex justify-center py-1">
+                <Donut
+                  segments={byCategory.map((entry) => ({
+                    value: entry.total,
+                    color: entry.category?.color ?? 'var(--ios-gray)',
+                  }))}
+                  total={spentMinor}
+                  centerLabel={formatCompact(spentMinor, currency)}
                 />
-              ))}
-            </div>
-          </GlassCard>
-        ) : (
-          <GlassCard>
-            <DayBars
-              values={byDay}
-              monthId={monthId}
-              dailyRateMinor={math?.dailyRateMinor ?? 0}
-              currency={currency}
-            />
-          </GlassCard>
-        )}
+              </div>
+
+              <div className="mt-3 space-y-2.5">
+                {byCategory.map((entry) => (
+                  <CategoryBar
+                    key={entry.id}
+                    category={entry.category}
+                    total={entry.total}
+                    share={entry.total / spentMinor}
+                    currency={currency}
+                  />
+                ))}
+              </div>
+            </GlassCard>
+          ) : (
+            <GlassCard>
+              <DayBars
+                values={byDay}
+                monthId={monthId}
+                dailyRateMinor={math?.dailyRateMinor ?? 0}
+                currency={currency}
+              />
+            </GlassCard>
+          )}
+        </div>
       </div>
     </Screen>
   );
@@ -357,7 +358,7 @@ function DayBars({
                 }}
               >
                 <div
-                  className={cn('w-full rounded-t-[3px]', selected && 'ring-2 ring-[var(--label-primary)] ring-offset-1 ring-offset-[var(--surface-solid)]')}
+                  className={cn('w-full rounded-t-[3px]', selected && 'ring-2 ring-[var(--label)] ring-offset-1 ring-offset-[var(--surface-solid)]')}
                   style={{
                     height: `${Math.max(value > 0 ? 3 : 1, (value / max) * height)}px`,
                     backgroundColor:

@@ -1,13 +1,13 @@
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   createT,
   DEFAULT_LOCALE,
+  getActiveLocale,
   setActiveLocale,
   translate,
   type Locale,
   type TranslateParams,
 } from '@/lib/i18n';
-import { useSettings } from '@/state/hooks';
 
 type I18nContextValue = {
   locale: Locale;
@@ -19,20 +19,20 @@ const I18nContext = createContext<I18nContextValue>({
   t: (key, params) => translate(DEFAULT_LOCALE, key, params),
 });
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const settingsQuery = useSettings();
-  const locale: Locale = settingsQuery?.value?.locale ?? DEFAULT_LOCALE;
+export function I18nProvider({ locale = DEFAULT_LOCALE, children }: { locale?: Locale; children: ReactNode }) {
 
-  useEffect(() => {
+  const [appliedLocale, setAppliedLocale] = useState(getActiveLocale);
+  useLayoutEffect(() => {
     setActiveLocale(locale);
+    setAppliedLocale(locale);
   }, [locale]);
 
   const value = useMemo(
     () => ({
-      locale,
-      t: createT(locale),
+      locale: appliedLocale,
+      t: createT(appliedLocale),
     }),
-    [locale],
+    [appliedLocale],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AmountDisplay } from './AmountDisplay';
 import { Keypad } from './Keypad';
 import { Button } from './ui/Button';
+import { Segmented } from './ui/Segmented';
 import { Sheet } from './ui/Sheet';
-import { cn } from '@/lib/cn';
+import { translateMaybe } from '@/lib/i18n';
 import { minorToKeypadDigits, keypadToMinor } from '@/lib/money';
 import { useTranslation } from '@/state/I18nContext';
 
@@ -14,99 +15,73 @@ type Props = {
   hint?: string;
   currency: string;
   initialMinor?: number;
-  /** Показывает переключатель «плюс/минус» — нужно для операций с копилкой */
   signed?: boolean;
   submitLabel?: string;
   onSubmit: (minor: number) => void | Promise<void>;
 };
 
-function minorToDigits(minor: number, currency: string): string {
-  return minorToKeypadDigits(minor, currency);
+export function AmountSheet({ open, onClose, title, ...entry }: Props) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Sheet open={open} onClose={onClose} title={title} busy={busy}>
+      <AmountEntry {...entry} busy={busy} setBusy={setBusy} onClose={onClose} />
+    </Sheet>
+  );
 }
 
-export function AmountSheet({
-  open,
-  onClose,
-  title,
-  hint,
-  currency,
-  initialMinor = 0,
-  signed = false,
-  submitLabel,
-  onSubmit,
-}: Props) {
-  const { t } = useTranslation();
-  const resolvedSubmit = submitLabel ?? t('common.save');
-  const [digits, setDigits] = useState('');
-  const [sign, setSign] = useState<1 | -1>(1);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setDigits(minorToDigits(initialMinor, currency));
-    setSign(initialMinor < 0 ? -1 : 1);
-  }, [open, initialMinor, currency]);
-
-  const minor = keypadToMinor(digits, currency) * (signed ? sign : 1);
+function AmountEntry({
+  hint, currency, initialMinor = 0, signed, submitLabel, onSubmit, onClose, busy, setBusy,
+}: Omit<Props, 'open' | 'title'> & { busy: boolean; setBusy: (busy: boolean) => void }) {
+  const { t, locale } = useTranslation();
+  const [digits, setDigits] = useState(() => minorToKeypadDigits(initialMinor, currency));
+  const [sign, setSign] = useState<'positive' | 'negative'>(initialMinor < 0 ? 'negative' : 'positive');
+  const [error, setError] = useState<string>();
+  const writing = useRef(false);
+  const negative = signed && sign === 'negative';
+  const minor = keypadToMinor(digits, currency) * (negative ? -1 : 1);
 
   const submit = async () => {
+    if (writing.current || minor === 0) return;
+    writing.current = true;
     setBusy(true);
+    setError(undefined);
     try {
       await onSubmit(minor);
       onClose();
+    } catch (cause) {
+      const key = cause instanceof Error && cause.message.startsWith('error.')
+        ? cause.message
+        : 'error.operationFailed';
+      setError(translateMaybe(locale, key));
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title={title}>
-      <div className="px-4 pb-1">
-        {hint && (
-          <p className="pb-3 text-[14px] leading-snug text-[var(--label-secondary)]">{hint}</p>
-        )}
-        <div className="pt-2 pb-1">
-          <AmountDisplay
-            digits={digits}
-            currency={currency}
-            className={signed && sign === -1 ? 'text-[var(--negative)]' : undefined}
-          />
-        </div>
-
-        {signed && (
-          <div className="flex justify-center gap-2 pt-3">
-            {([1, -1] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => setSign(option)}
-                className={cn(
-                  'pressable rounded-full px-4 py-2 text-[15px] font-semibold',
-                  sign === option
-                    ? option === 1
-                      ? 'bg-[var(--link)] text-white'
-                      : 'bg-[var(--negative)] text-white'
-                    : 'bg-[var(--fill-tertiary)] text-[var(--label-secondary)]',
-                )}
-              >
-                {option === 1 ? t('common.deposit') : t('common.withdraw')}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <Keypad value={digits} onChange={setDigits} currency={currency} className="mt-3" />
-
-        <Button
-          size="lg"
-          full
-          className="mt-2"
-          disabled={busy || keypadToMinor(digits, currency) === 0}
-          onClick={submit}
-        >
-          {resolvedSubmit}
-        </Button>
+    <div className="px-4 pb-1">
+      {hint && <p className="pb-3 text-[14px] leading-snug text-[var(--label-secondary)]">{hint}</p>}
+      <div className="expense-amount">
+        <AmountDisplay digits={digits} currency={currency} className={negative ? 'text-[var(--negative)]' : undefined} />
       </div>
-    </Sheet>
+      {signed && (
+        <Segmented
+          className="mt-3"
+          disabled={busy}
+          value={sign}
+          onChange={setSign}
+          options={[
+            { value: 'positive', label: t('common.deposit') },
+            { value: 'negative', label: t('common.withdraw') },
+          ]}
+        />
+      )}
+      <Keypad value={digits} onChange={setDigits} currency={currency} disabled={busy} className="mt-3" />
+      {error && <p role="alert" className="pt-2 text-sm text-[var(--negative)]">{error}</p>}
+      <Button size="lg" full className="mt-3" disabled={busy || minor === 0} onClick={submit}>
+        {busy ? t('common.wait') : submitLabel ?? t('common.save')}
+      </Button>
+    </div>
   );
 }

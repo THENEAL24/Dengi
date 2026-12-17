@@ -23,9 +23,8 @@ function Icon({ size = 24, children, ...rest }: IconProps) {
 
 export const WalletIcon = (p: IconProps) => (
   <Icon {...p}>
-    <path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h13A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-9Z" />
-    <path d="M3 10h18" />
-    <circle cx="16.5" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
+    <path d="M20 9V7a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h13a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V8" />
+    <path d="M21 13h-4a2 2 0 0 0 0 4h4" />
   </Icon>
 );
 
@@ -40,14 +39,14 @@ export const ListIcon = (p: IconProps) => (
 
 export const ChartIcon = (p: IconProps) => (
   <Icon {...p}>
-    <path d="M5 20V12M12 20V5M19 20v-5" />
+    <path d="M3 4v15a1 1 0 0 0 1 1h16M8 15l4-5 4 2 4-6" />
   </Icon>
 );
 
 export const GearIcon = (p: IconProps) => (
   <Icon {...p}>
     <circle cx="12" cy="12" r="3.2" />
-    <path d="M12 2.8v2.4M12 18.8v2.4M4.5 12H2.1M21.9 12h-2.4M6.7 6.7 5 5M19 19l-1.7-1.7M6.7 17.3 5 19M19 5l-1.7 1.7" />
+    <path d="m10 3-.8 2.3-2.1.9-2.3-.9-1.9 3.3 1.5 1.9v2.9l-1.5 2 1.9 3.3 2.3-.9 2.1.9.8 2.3h4l.8-2.3 2.1-.9 2.3.9 1.9-3.3-1.5-2v-2.9l1.5-1.9-1.9-3.3-2.3.9-2.1-.9L14 3Z" />
   </Icon>
 );
 

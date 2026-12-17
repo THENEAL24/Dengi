@@ -1,79 +1,114 @@
-import { useState, type ReactNode } from 'react';
-import { animate, motion, useMotionValue } from 'motion/react';
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { TrashIcon } from './ui/icons';
-import { cn } from '@/lib/cn';
 import { haptic } from '@/lib/haptics';
 import { useTranslation } from '@/state/I18nContext';
 
 const ACTION_WIDTH = 84;
 const SNAP_THRESHOLD = 44;
 const INSTANT_DELETE = 150;
-const SPRING = { type: 'spring', stiffness: 520, damping: 40 } as const;
+const DRAG_THRESHOLD = 8;
 
-type Props = {
-  children: ReactNode;
-  onDelete: () => void;
+type Gesture = {
+  x: number;
+  y: number;
+  startOffset: number;
+  dragging: boolean;
 };
 
-/** Свайп влево открывает «Удалить»; резкий свайп до конца удаляет сразу, как в iOS. */
-export function SwipeRow({ children, onDelete }: Props) {
+export function SwipeRow({ children, onDelete }: { children: ReactNode; onDelete: () => void }) {
   const { t } = useTranslation();
-  const x = useMotionValue(0);
+  const surface = useRef<HTMLDivElement>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const dragged = useRef(false);
   const [raised, setRaised] = useState(false);
 
-  const close = () => {
-    void animate(x, 0, SPRING).then(() => setRaised(false));
+  const snap = (open: boolean) => {
+    surface.current?.removeAttribute('data-dragging');
+    surface.current?.style.setProperty('--swipe-x', open ? `-${ACTION_WIDTH}px` : '0px');
+    setRaised(open);
   };
 
   const remove = () => {
+    snap(false);
     haptic('warning');
     onDelete();
   };
 
+  const start = (event: PointerEvent<HTMLDivElement>) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    dragged.current = false;
+    gesture.current = {
+      x: event.clientX,
+      y: event.clientY,
+      startOffset: raised ? -ACTION_WIDTH : 0,
+      dragging: false,
+    };
+  };
+
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    const current = gesture.current;
+    if (!current) return;
+    const dx = event.clientX - current.x;
+    const dy = event.clientY - current.y;
+    if (!current.dragging) {
+      if (Math.abs(dy) > DRAG_THRESHOLD && Math.abs(dy) > Math.abs(dx)) {
+        gesture.current = null;
+        return;
+      }
+      if (Math.abs(dx) < DRAG_THRESHOLD || Math.abs(dx) < Math.abs(dy)) return;
+      current.dragging = true;
+      dragged.current = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      surface.current?.setAttribute('data-dragging', '');
+    }
+
+    const position = Math.min(0, current.startOffset + dx);
+    const offset = position < -ACTION_WIDTH ? -ACTION_WIDTH + (position + ACTION_WIDTH) * 0.45 : position;
+    surface.current?.style.setProperty('--swipe-x', `${offset}px`);
+  };
+
+  const finish = (event: PointerEvent<HTMLDivElement>) => {
+    const current = gesture.current;
+    gesture.current = null;
+    if (!current?.dragging) return;
+
+    const dx = event.clientX - current.x;
+    if (event.type !== 'pointerup') snap(raised);
+    else if (dx <= -INSTANT_DELETE) remove();
+    else snap(current.startOffset + dx < -SNAP_THRESHOLD);
+  };
+
   return (
-    <div className="relative overflow-hidden">
+    <div className="swipe-row">
       <button
         type="button"
         onClick={remove}
-        className={cn(
-          'absolute inset-y-0 right-0 flex items-center justify-center bg-[var(--negative)] text-white transition-opacity',
-          raised ? 'opacity-100' : 'pointer-events-none opacity-0',
-        )}
-        style={{ width: ACTION_WIDTH }}
+        className="swipe-delete"
+        tabIndex={raised ? 0 : -1}
+        aria-hidden={!raised}
         aria-label={t('common.delete')}
       >
         <TrashIcon size={21} />
       </button>
-
-      <motion.div
-        drag="x"
-        dragDirectionLock
-        dragConstraints={{ left: -ACTION_WIDTH, right: 0 }}
-        dragElastic={{ left: 0.5, right: 0 }}
-        style={{ x }}
-        onDragStart={() => setRaised(true)}
-        onDragEnd={(_, info) => {
-          if (info.offset.x < -INSTANT_DELETE) {
-            remove();
-            return;
-          }
-          if (info.offset.x < -SNAP_THRESHOLD) {
-            void animate(x, -ACTION_WIDTH, SPRING);
-            return;
-          }
-          close();
+      <div
+        ref={surface}
+        className="swipe-surface"
+        onPointerDown={start}
+        onPointerMove={move}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        onLostPointerCapture={(event) => {
+          if (event.target === event.currentTarget) finish(event);
         }}
         onClickCapture={(event) => {
-          if (Math.abs(x.get()) > 4) {
-            event.preventDefault();
-            event.stopPropagation();
-            close();
-          }
+          if (!raised && !(dragged.current && event.detail > 0)) return;
+          event.stopPropagation();
+          if (!dragged.current || event.detail === 0) snap(false);
+          dragged.current = false;
         }}
-        className={cn('relative', raised ? 'bg-[var(--glass-solid-strong)]' : 'bg-transparent')}
       >
         {children}
-      </motion.div>
+      </div>
     </div>
   );
 }

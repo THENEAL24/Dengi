@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Settings, type Theme } from '@/db/db';
+import { db, type Category, type Settings, type Theme } from '@/db/db';
 import { findPendingClose } from '@/db/monthActions';
-import { listCategories, savingsTotal, spentInMonth, spentOnDate } from '@/db/repo';
+import { listCategories, savingsTotal } from '@/db/repo';
 import { computeMonth, type MonthMath } from '@/lib/budget';
-import { currentMonthId, todayIso, type MonthId } from '@/lib/date';
+import { todayIso, type MonthId } from '@/lib/date';
 
 /** undefined — ещё грузим; { value: undefined } — записи нет */
 export function useSettings(): { value: Settings | undefined } | undefined {
   return useLiveQuery(async () => ({ value: await db.settings.get(1) }), []);
 }
 
+const EMPTY_CATEGORIES: Category[] = [];
+
 export function useCategories() {
-  return useLiveQuery(() => listCategories(), [], []);
+  return useLiveQuery(listCategories, [], EMPTY_CATEGORIES);
 }
 
 export function useSavingsTotal() {
@@ -46,23 +48,24 @@ export type MonthView = {
 
 export function useMonthView(monthId: MonthId, today: string): MonthView | undefined {
   return useLiveQuery(async () => {
-    const [month, settings] = await Promise.all([db.months.get(monthId), db.settings.get(1)]);
-    if (!month) return { monthId, math: null, spentTodayMinor: 0 };
+    return db.transaction('r', db.months, db.settings, db.tx, async () => {
+      const [month, settings] = await Promise.all([db.months.get(monthId), db.settings.get(1)]);
+      if (!month) return { monthId, math: null, spentTodayMinor: 0 };
 
-    const [spent, spentToday] = await Promise.all([spentInMonth(monthId), spentOnDate(today)]);
-    return {
-      monthId,
-      math: computeMonth(month, spent, today, {
-        dailyAccrualMinor: settings?.dailyAccrualMinor,
-      }),
-      spentTodayMinor: spentToday,
-    };
+      const items = await db.tx.where('monthId').equals(monthId).toArray();
+      let spentMinor = 0;
+      let spentTodayMinor = 0;
+      for (const tx of items) {
+        spentMinor += tx.amountMinor;
+        if (tx.date === today) spentTodayMinor += tx.amountMinor;
+      }
+      return {
+        monthId,
+        math: computeMonth(month, spentMinor, today, { dailyAccrualMinor: settings?.dailyAccrualMinor }),
+        spentTodayMinor,
+      };
+    });
   }, [monthId, today]);
-}
-
-export function useCurrentMonthView() {
-  const today = useToday();
-  return useMonthView(currentMonthId(), today);
 }
 
 /** Месяц, который пора закрыть: пока он есть, приложение показывает обязательный диалог. */
@@ -93,7 +96,7 @@ export function useApplyTheme(theme: Theme | undefined) {
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       document
         .querySelector('meta[name="theme-color"]')
-        ?.setAttribute('content', dark ? '#1a1a20' : '#fcfcfe');
+        ?.setAttribute('content', dark ? '#100e19' : '#f5f1fb');
     };
 
     apply();

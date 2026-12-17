@@ -1,99 +1,142 @@
-import { useEffect, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { cn } from '@/lib/cn';
+import { useTranslation } from '@/state/I18nContext';
+import { CloseIcon } from './icons';
 
 type Props = {
   open: boolean;
   onClose: () => void;
   children: ReactNode;
-  /** Заголовок в шапке шита; если не нужен — не передавай */
   title?: string;
-  /** Кнопка справа в шапке (например «Готово») */
+  label?: string;
   action?: ReactNode;
-  /** Блокирует закрытие свайпом и тапом по фону — для обязательных решений */
   dismissable?: boolean;
+  busy?: boolean;
   className?: string;
 };
 
-const SHEET_EASE = [0.32, 0.72, 0, 1] as const;
+export function Sheet({ open, onClose, children, title, label, action, dismissable = true, busy = false, className }: Props) {
+  const { t } = useTranslation();
+  const id = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ start: number; time: number } | null>(null);
+  const [present, setPresent] = useState(open);
 
-export function Sheet({
-  open,
-  onClose,
-  children,
-  title,
-  action,
-  dismissable = true,
-  className,
-}: Props) {
-  const reduceMotion = useReducedMotion();
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    const panel = panelRef.current;
+    if (!dialog || !panel) return;
 
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
+    if (open) {
+      panel.style.removeProperty('--sheet-drag');
+      if (!dialog.open) dialog.showModal();
+      setPresent(true);
+      return;
+    }
+
+    // Keep the dialog in the top layer until its exit finishes, including during quick reopen.
+    let canceled = false;
+    const finish = () => {
+      if (canceled) return;
+      dialog.close();
+      setPresent(false);
     };
+    const animation = panel.getAnimations().find((item) => (item as CSSAnimation).animationName === 'sheet-out');
+    if (animation) void animation.finished.then(finish, finish);
+    else finish();
+    return () => { canceled = true; };
   }, [open]);
 
-  const backdropTransition = reduceMotion
-    ? { duration: 0.01 }
-    : { duration: 0.28, ease: SHEET_EASE };
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    const viewport = window.visualViewport;
+    if (!dialog || !viewport) return;
+    const sync = () => {
+      dialog.style.setProperty('--sheet-viewport-height', `${viewport.height}px`);
+      dialog.style.setProperty('--sheet-viewport-y', `${viewport.offsetTop}px`);
+    };
+    sync();
+    viewport.addEventListener('resize', sync);
+    viewport.addEventListener('scroll', sync);
+    return () => {
+      viewport.removeEventListener('resize', sync);
+      viewport.removeEventListener('scroll', sync);
+    };
+  }, [open, present]);
 
-  const panelTransition = reduceMotion
-    ? { duration: 0.01 }
-    : { type: 'tween' as const, duration: 0.4, ease: SHEET_EASE };
+  if (!open && !present) return null;
+
+  const startDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (!open || busy || event.button !== 0 || !event.isPrimary) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { start: event.clientY, time: event.timeStamp };
+    panelRef.current?.setAttribute('data-dragging', '');
+  };
+
+  const moveDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    const offset = Math.max(0, event.clientY - drag.current.start);
+    panelRef.current?.style.setProperty('--sheet-drag', `${offset}px`);
+  };
+
+  const endDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const gesture = drag.current;
+    if (!gesture) return;
+    drag.current = null;
+    const panel = panelRef.current;
+    panel?.removeAttribute('data-dragging');
+    const offset = event.clientY - gesture.start;
+    const elapsed = Math.max(1, event.timeStamp - gesture.time);
+    if (event.type === 'pointerup' && (offset > 90 || (offset > 24 && offset / elapsed > 0.6))) {
+      onClose();
+    } else {
+      panel?.style.removeProperty('--sheet-drag');
+    }
+  };
 
   return createPortal(
-    <AnimatePresence initial={false}>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center">
-          <motion.div
-            className="absolute inset-0 bg-black/40"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={backdropTransition}
-            onClick={dismissable ? onClose : undefined}
-          />
-
-          <motion.div
-            className={cn(
-              'glass-sheet relative w-full max-w-[520px] rounded-t-[var(--radius-sheet)] pb-[calc(var(--safe-bottom)+12px)] will-change-transform',
-              className,
-            )}
-            style={{ transform: 'translateZ(0)' }}
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={panelTransition}
-            drag={dismissable ? 'y' : false}
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.65 }}
-            onDragEnd={(_, info) => {
-              if (info.offset.y > 110 || info.velocity.y > 700) onClose();
-            }}
+    <dialog
+      ref={dialogRef}
+      className="sheet-dialog"
+      data-state={open ? 'open' : 'closing'}
+      aria-busy={busy}
+      aria-labelledby={title ? id : undefined}
+      aria-label={title ? undefined : label}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (open && dismissable && !busy) onClose();
+      }}
+    >
+      <div className="sheet-scrim" aria-hidden="true" onClick={open && dismissable && !busy ? onClose : undefined} />
+      <div className={cn('glass-sheet sheet-panel', className)} ref={panelRef} inert={!open}>
+        {dismissable && (
+          <div
+            className="sheet-grab"
+            aria-hidden="true"
+            onPointerDown={startDrag}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onLostPointerCapture={endDrag}
           >
-            {dismissable && (
-              <div className="flex justify-center pt-2.5 pb-1">
-                <div className="h-[5px] w-9 rounded-full bg-[var(--label-quaternary)]" />
-              </div>
-            )}
-
-            {(title || action) && (
-              <div className="flex items-center justify-between px-5 pt-1 pb-3">
-                <h2 className="text-[19px] font-semibold tracking-[-0.02em]">{title}</h2>
-                {action}
-              </div>
-            )}
-
-            {children}
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>,
+            <span />
+          </div>
+        )}
+        {(title || action) && (
+          <header className="sheet-header">
+            {title && <h2 id={id}>{title}</h2>}
+            {action ?? (dismissable && (
+              <button type="button" className="sheet-close pressable" disabled={busy} onClick={onClose} aria-label={t('common.cancel')}>
+                <CloseIcon size={20} />
+              </button>
+            ))}
+          </header>
+        )}
+        {children}
+      </div>
+    </dialog>,
     document.body,
   );
 }

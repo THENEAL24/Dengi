@@ -4,7 +4,6 @@ import { Button } from './ui/Button';
 import { Sheet } from './ui/Sheet';
 import { topUpAvailable, transferFromSavings, transferToSavings } from '@/db/balanceActions';
 import { formatMoney } from '@/lib/money';
-import { translateMaybe } from '@/lib/i18n';
 import { useTranslation } from '@/state/I18nContext';
 
 type Mode = 'to_savings' | 'from_savings' | 'topup';
@@ -18,9 +17,8 @@ type Props = {
 };
 
 export function BalanceSheet({ open, onClose, currency, balanceMinor, savingsMinor }: Props) {
-  const { t, locale } = useTranslation();
+  const { t } = useTranslation();
   const [mode, setMode] = useState<Mode | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const modes = useMemo(
     () =>
@@ -47,17 +45,10 @@ export function BalanceSheet({ open, onClose, currency, balanceMinor, savingsMin
   const active = modes.find((item) => item.id === mode);
 
   const submit = async (minor: number) => {
-    setError(null);
-    try {
-      if (mode === 'to_savings') await transferToSavings(minor);
-      else if (mode === 'from_savings') await transferFromSavings(minor);
-      else if (mode === 'topup') await topUpAvailable(minor);
-      setMode(null);
-      onClose();
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'error.operationFailed';
-      setError(translateMaybe(locale, message));
-    }
+    if (mode === 'to_savings') await transferToSavings(minor);
+    else if (mode === 'from_savings') await transferFromSavings(minor);
+    else if (mode === 'topup') await topUpAvailable(minor);
+    onClose();
   };
 
   return (
@@ -87,19 +78,13 @@ export function BalanceSheet({ open, onClose, currency, balanceMinor, savingsMin
                 key={item.id}
                 full
                 variant={item.id === 'to_savings' ? 'tinted' : 'plain'}
-                onClick={() => {
-                  setError(null);
-                  setMode(item.id);
-                }}
+                onClick={() => setMode(item.id)}
               >
                 {item.label}
               </Button>
             ))}
           </div>
 
-          {error && (
-            <p className="mt-3 text-center text-[14px] text-[var(--negative)]">{error}</p>
-          )}
         </div>
       </Sheet>
 

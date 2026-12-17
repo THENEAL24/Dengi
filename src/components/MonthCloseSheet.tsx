@@ -8,17 +8,20 @@ import { cn } from '@/lib/cn';
 import { monthTitle, monthTitleLower, monthTitleShort, shiftMonth } from '@/lib/date';
 import { haptic } from '@/lib/haptics';
 import { formatMoney } from '@/lib/money';
+import { useSavingsTotal } from '@/state/hooks';
 import { useTranslation } from '@/state/I18nContext';
 
 type Props = {
   pending: PendingClose;
   currency: string;
-  savingsMinor: number;
+  open: boolean;
 };
 
-export function MonthCloseSheet({ pending, currency, savingsMinor }: Props) {
+export function MonthCloseSheet({ open, pending, currency }: Props) {
   const { t } = useTranslation();
+  const savingsMinor = useSavingsTotal();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
   const { month, spentMinor, closingBalanceMinor } = pending;
   const positive = closingBalanceMinor >= 0;
   const nextMonthId = shiftMonth(month.id, 1);
@@ -26,17 +29,21 @@ export function MonthCloseSheet({ pending, currency, savingsMinor }: Props) {
   const nextMonthTitle = monthTitleShort(nextMonthId);
 
   const apply = async (decision: CarryDecision) => {
+    if (busy) return;
     setBusy(true);
+    setError(false);
     try {
       await closeMonth(month.id, decision);
       haptic('success');
+    } catch {
+      setError(true);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Sheet open onClose={() => {}} dismissable={false}>
+    <Sheet open={open} onClose={() => {}} dismissable={false} busy={busy} label={t('monthClose.ended', { month: monthTitle(month.id) })}>
       <div className="px-5 pt-5">
         <p className="text-[13px] font-medium tracking-wide text-[var(--label-secondary)] uppercase">
           {t('monthClose.ended', { month: monthTitle(month.id) })}
@@ -87,6 +94,7 @@ export function MonthCloseSheet({ pending, currency, savingsMinor }: Props) {
           {positive ? t('monthClose.surplusQuestion') : t('monthClose.deficitQuestion')}
         </p>
 
+        {error && <p role="alert" className="mt-2 text-sm text-[var(--negative)]">{t('error.operationFailed')}</p>}
         <div className="mt-2 space-y-2 pb-2">
           <ChoiceCard
             icon={positive ? <ArrowDownIcon size={20} /> : <ArrowUpIcon size={20} />}

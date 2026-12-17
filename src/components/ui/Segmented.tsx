@@ -1,47 +1,43 @@
-import { motion } from 'motion/react';
+import type { CSSProperties } from 'react';
 import { cn } from '@/lib/cn';
 import { haptic } from '@/lib/haptics';
 
 type Props<T extends string> = {
-  options: Array<{ value: T; label: string }>;
+  options: Array<{ value: T; label: string; ariaLabel?: string }>;
   value: T;
   onChange: (value: T) => void;
   className?: string;
+  label?: string;
+  disabled?: boolean;
 };
 
-export function Segmented<T extends string>({ options, value, onChange, className }: Props<T>) {
+export function Segmented<T extends string>({ options, value, onChange, className, label, disabled }: Props<T>) {
+  const index = options.findIndex((option) => option.value === value);
   return (
     <div
-      className={cn(
-        'flex gap-0.5 rounded-[11px] bg-[var(--fill-tertiary)] p-0.5',
-        className,
-      )}
+      className={cn('segmented', className)}
+      style={{ '--segment-count': options.length, '--segment-index': Math.max(0, index) } as CSSProperties}
+      role="group"
+      aria-label={label}
     >
-      {options.map((option) => {
-        const isActive = option.value === value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => {
-              if (!isActive) haptic('light');
-              onChange(option.value);
-            }}
-            className="relative flex-1 py-[7px] text-[13px] font-semibold"
-          >
-            {isActive && (
-              <motion.span
-                layoutId="segmented-indicator"
-                className="absolute inset-0 rounded-[9px] bg-[var(--surface-solid)] shadow-sm"
-                transition={{ type: 'spring', stiffness: 520, damping: 38 }}
-              />
-            )}
-            <span className={cn('relative', !isActive && 'text-[var(--label-secondary)]')}>
-              {option.label}
-            </span>
-          </button>
-        );
-      })}
+      {index >= 0 && <span className="segmented-indicator" aria-hidden="true" />}
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          disabled={disabled}
+          aria-pressed={option.value === value}
+          aria-label={option.ariaLabel}
+          onClick={() => {
+            if (option.value === value) return;
+            onChange(option.value);
+            haptic('light');
+          }}
+          className="text-[13px] font-semibold"
+        >
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }

@@ -19,18 +19,19 @@ export function TxRow({ tx, category, currency, onClick, last, showDate }: Props
   const title = category?.name ?? tx.note ?? t('expense.defaultTitle');
   const subtitle = category && tx.note ? tx.note : showDate ? undefined : timeOf(tx.createdAt);
 
+  const Row = onClick ? 'button' : 'div';
   return (
-    <div
-      role={onClick ? 'button' : undefined}
+    <Row
+      type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cn(
-        'flex items-center gap-3 px-4 py-2.5',
+        'flex min-h-[58px] w-full items-center gap-3 px-4 py-2.5 text-left',
         !last && 'hairline-b',
-        onClick && 'active:bg-[var(--fill-tertiary)]',
+        onClick && 'row-interactive transition-colors active:bg-[var(--fill-tertiary)]',
       )}
     >
       <span
-        className="grid size-9 shrink-0 place-items-center rounded-full text-[17px]"
+        className="grid size-9 shrink-0 place-items-center rounded-[11px] text-[16px]"
         style={{
           backgroundColor: category ? `color-mix(in srgb, ${category.color} 22%, transparent)` : 'var(--fill-tertiary)',
         }}
@@ -38,16 +39,16 @@ export function TxRow({ tx, category, currency, onClick, last, showDate }: Props
         {category?.emoji ?? '💸'}
       </span>
 
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[17px] leading-tight">{title}</p>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] leading-tight font-semibold">{title}</span>
         {subtitle && (
-          <p className="truncate text-[13px] text-[var(--label-secondary)]">{subtitle}</p>
+          <span className="mt-0.5 block truncate text-[12px] text-[var(--label-secondary)]">{subtitle}</span>
         )}
-      </div>
+      </span>
 
       <span className="money shrink-0 text-[17px] font-semibold">
         {formatMoney(tx.amountMinor, currency)}
       </span>
-    </div>
+    </Row>
   );
 }

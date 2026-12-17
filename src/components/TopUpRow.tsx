@@ -19,14 +19,14 @@ export function TopUpRow({ topUp, currency, last }: Props) {
   const title = topUp.note ?? t('topUp.defaultTitle');
 
   return (
-    <div className={cn('flex items-center gap-3 px-4 py-2.5', !last && 'hairline-b')}>
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] text-[17px]">
+    <div className={cn('flex min-h-[58px] items-center gap-3 px-4 py-2.5', !last && 'hairline-b')}>
+      <span className="grid size-9 shrink-0 place-items-center rounded-[11px] bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] text-[17px]">
         💰
       </span>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[17px] leading-tight">{title}</p>
-        <p className="truncate text-[13px] text-[var(--label-secondary)]">{timeOf(topUp.createdAt)}</p>
+        <p className="truncate text-[15px] leading-tight font-semibold">{title}</p>
+        <p className="mt-0.5 truncate text-[12px] text-[var(--label-secondary)]">{timeOf(topUp.createdAt)}</p>
       </div>
 
       <span className="money shrink-0 text-[17px] font-semibold text-[var(--accent)]">

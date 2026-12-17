@@ -53,6 +53,22 @@ function resolveCents(
   return Boolean(cents) && (decimals === 2 || minor % MINOR_IN_MAJOR !== 0);
 }
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+function formatNumber(value: number, digits: number): string {
+  const locale = intlLocale();
+  const key = `${locale}:${digits}`;
+  let formatter = numberFormats.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    numberFormats.set(key, formatter);
+  }
+  return formatter.format(value);
+}
+
 export function formatMoney(
   minor: number,
   currency = 'RUB',
@@ -62,10 +78,7 @@ export function formatMoney(
   const digits = showCents ? 2 : 0;
   const absolute = Math.abs(minor) / MINOR_IN_MAJOR;
 
-  const number = new Intl.NumberFormat(intlLocale(), {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(absolute);
+  const number = formatNumber(absolute, digits);
 
   const sign = minor < 0 ? '−' : '';
   const symbol = bare ? '' : ` ${currencySymbol(currency)}`;
@@ -118,7 +131,7 @@ export function keypadDisplay(digits: string, currency: string | CurrencyDecimal
   const decimals = typeof currency === 'number' ? currency : currencyDecimals(currency);
   if (!digits) return '0';
   const [whole, fraction] = digits.split('.');
-  const formattedWhole = new Intl.NumberFormat(intlLocale()).format(Number(whole || '0'));
+  const formattedWhole = formatNumber(Number(whole || '0'), 0);
   if (decimals === 0 || fraction === undefined) return formattedWhole;
   const decimalSep = getActiveLocale() === 'en' ? '.' : ',';
   return `${formattedWhole}${decimalSep}${fraction}`;

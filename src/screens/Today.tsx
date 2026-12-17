@@ -1,227 +1,178 @@
-import { useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AmountSheet } from '@/components/AmountSheet';
 import { BalanceSheet } from '@/components/BalanceSheet';
-import { Screen } from '@/components/ui/Screen';
-import { GlassCard } from '@/components/ui/GlassCard';
-import { ProgressRing } from '@/components/ui/ProgressRing';
-import { ArrowDownIcon, PlusIcon } from '@/components/ui/icons';
-import { topUpAvailable } from '@/db/balanceActions';
 import { TxRow } from '@/components/TxRow';
+import { Button } from '@/components/ui/Button';
+import { GlassCard } from '@/components/ui/GlassCard';
+import { Screen } from '@/components/ui/Screen';
+import {
+  ArrowDownIcon, ArrowUpIcon, CalendarIcon, ChartIcon, ChevronRightIcon,
+  ListIcon, PiggyIcon, PlusIcon, WalletIcon,
+} from '@/components/ui/icons';
+import { topUpAvailable } from '@/db/balanceActions';
 import type { Settings, Tx } from '@/db/db';
 import { listRecentTx } from '@/db/repo';
-import { useCategories, useCurrentMonthView, useSavingsTotal, useToday } from '@/state/hooks';
 import { effectiveAmountRounding } from '@/lib/currencies';
 import { cn } from '@/lib/cn';
-import { dateWithWeekday } from '@/lib/date';
-import { pluralDays } from '@/lib/plural';
+import { dateWithWeekday, monthIdOf } from '@/lib/date';
 import { formatMoney } from '@/lib/money';
-import { haptic } from '@/lib/haptics';
+import { pluralDays } from '@/lib/plural';
 import { useTranslation } from '@/state/I18nContext';
+import { useCategories, useMonthView, useSavingsTotal } from '@/state/hooks';
 
 type Props = {
   settings: Settings;
+  today: string;
   onAddExpense: () => void;
   onEditExpense: (tx: Tx) => void;
   onOpenHistory: () => void;
 };
 
-export function Today({ settings, onAddExpense, onEditExpense, onOpenHistory }: Props) {
+export function Today({ settings, today, onAddExpense, onEditExpense, onOpenHistory }: Props) {
   const { t } = useTranslation();
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [topUpOpen, setTopUpOpen] = useState(false);
-  const today = useToday();
-  const view = useCurrentMonthView();
+  const view = useMonthView(monthIdOf(today), today);
   const savings = useSavingsTotal();
   const categories = useCategories();
   const recent = useLiveQuery(() => listRecentTx(5), [], []);
+  const categoryById = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories]);
 
   const math = view?.math;
   const currency = settings.currency;
-  const categoryById = new Map(categories.map((category) => [category.id, category]));
-
-  const spentTodayMinor = view?.spentTodayMinor ?? 0;
-  const dailyNormMinor = math?.dailyRateMinor ?? 0;
-  const dailyRingProgress =
-    dailyNormMinor > 0 ? spentTodayMinor / dailyNormMinor : spentTodayMinor > 0 ? 1.01 : 0;
-  const dailyOverNorm = dailyNormMinor > 0 && spentTodayMinor > dailyNormMinor;
-  const overspent = Boolean(math && math.balanceMinor < 0);
-  const amountRounding = effectiveAmountRounding(currency, settings.amountRounding);
+  const spentToday = view?.spentTodayMinor ?? 0;
+  const dailyNorm = math?.dailyRateMinor ?? 0;
+  const overNorm = math != null && spentToday > dailyNorm;
+  const ratio = dailyNorm > 0 ? Math.min(1, spentToday / dailyNorm) : Number(spentToday > 0);
   const balanceText = math
-    ? formatMoney(math.balanceMinor, currency, { cents: 'auto', rounding: amountRounding })
+    ? formatMoney(math.balanceMinor, currency, { rounding: effectiveAmountRounding(currency, settings.amountRounding) })
     : '—';
 
   return (
-    <Screen title={t('tab.today')} subtitle={dateWithWeekday(today)} compactTop>
-      <div className="flex flex-col items-center px-[var(--page-gutter)] pt-0">
-        <button type="button" className="pressable" onClick={() => setBalanceOpen(true)}>
-          <ProgressRing progress={dailyRingProgress} size={228}>
-            <div>
-              <p className="text-[13px] font-medium tracking-wide text-[var(--label-secondary)] uppercase">
-                {t('app.available')}
-              </p>
-              <p
-                className={cn(
-                  'money mt-1 leading-none font-bold whitespace-nowrap',
-                  overspent && 'text-[var(--negative)]',
-                )}
-                style={{ fontSize: balanceFontSize(balanceText) }}
-              >
-                {balanceText}
-              </p>
-              {math && (
-                <p
-                  className={cn(
-                    'mt-2 text-[13px] text-[var(--label-secondary)]',
-                    dailyOverNorm && 'text-[var(--ios-orange)]',
-                  )}
-                >
-                  {t('today.spentTodayInline', { amount: formatMoney(spentTodayMinor, currency, { cents: 'auto' }) })}
-                  {dailyNormMinor > 0 && (
-                    <>{t('today.normInline', { amount: formatMoney(dailyNormMinor, currency, { cents: 'auto' }) })}</>
-                  )}
-                </p>
-              )}
-            </div>
-          </ProgressRing>
-        </button>
-
-        <div className="mt-5 flex w-full flex-col gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              haptic('medium');
-              onAddExpense();
-            }}
-            className="pressable flex h-[52px] w-full items-center justify-center gap-2 rounded-[18px] bg-[var(--link)] text-[18px] font-semibold text-white"
-          >
-            <PlusIcon size={20} />
-            {t('today.addExpenseBtn')}
+    <Screen title={t('tab.today')} subtitle={dateWithWeekday(today)}>
+      <div className="dashboard">
+        <section className="balance-card" aria-label={t('app.available')}>
+          <button type="button" className="balance-card-main pressable" onClick={() => setBalanceOpen(true)} disabled={!math}>
+            <span className="balance-label">
+              {t('app.available')}
+              <span className="balance-open"><ChevronRightIcon size={20} /></span>
+            </span>
+            <span className="balance-value money block" data-negative={Boolean(math && math.balanceMinor < 0)}>
+              {balanceText}
+            </span>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              haptic('medium');
-              setTopUpOpen(true);
-            }}
-            className="pressable flex h-[52px] w-full items-center justify-center gap-2 rounded-[18px] bg-[var(--ios-green)] text-[18px] font-semibold text-white"
-          >
-            <ArrowDownIcon size={20} />
-            {t('today.topUp')}
-          </button>
-        </div>
-      </div>
 
-      {math && (
-        <div className="mt-4 px-[var(--page-gutter)]">
-          <GlassCard className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[13px] text-[var(--label-secondary)]">{t('today.topUpsMonth')}</p>
-              <p className="text-[15px]">{t('today.topUpsExternal')}</p>
-            </div>
-            <p className="money text-[24px] font-bold text-[var(--ios-green)]">
-              {formatMoney(math.externalTopUpsMinor, currency, {
-                cents: false,
-                signed: math.externalTopUpsMinor > 0,
-              })}
-            </p>
-          </GlassCard>
-        </div>
-      )}
-
-      <div className="mt-4 grid grid-cols-2 gap-2.5 px-[var(--page-gutter)]">
-        <StatCard
-          label={t('today.spentToday')}
-          value={formatMoney(view?.spentTodayMinor ?? 0, currency, { cents: false })}
-          hint={
-            math
-              ? t('today.normHint', { amount: formatMoney(math.dailyRateMinor, currency, { cents: 'auto' }) })
-              : undefined
-          }
-          warn={Boolean(math && (view?.spentTodayMinor ?? 0) > math.dailyRateMinor)}
-        />
-        <StatCard
-          label={t('today.safeDaily')}
-          value={math ? formatMoney(Math.max(0, math.safeDailyMinor), currency, { cents: 'auto' }) : '—'}
-          hint={math ? t('today.daysLeft', { days: pluralDays(math.remainingDays) }) : undefined}
-        />
-        <StatCard
-          label={t('today.spentMonth')}
-          value={math ? formatMoney(math.spentMinor, currency, { cents: false }) : '—'}
-          hint={
-            math
-              ? t('today.ofAllowance', { amount: formatMoney(math.monthAllowanceMinor, currency, { cents: false }) })
-              : undefined
-          }
-        />
-        <StatCard
-          label={t('settings.savings')}
-          value={formatMoney(savings, currency, { cents: false })}
-          hint={
-            math?.dailySavingsMinor
-              ? t('today.savingsAuto', { amount: formatMoney(math.dailySavingsMinor, currency, { cents: false }) })
-              : math && math.openingBalanceMinor !== 0
-                ? t('today.carryOpening', { amount: formatMoney(math.openingBalanceMinor, currency, { cents: false, signed: true }) })
-                : undefined
-          }
-          onClick={() => setBalanceOpen(true)}
-        />
-      </div>
-
-      {math && (
-        <div className="mt-2.5 px-[var(--page-gutter)]">
-          <GlassCard className="flex items-center justify-between">
-            <div>
-              <p className="text-[13px] text-[var(--label-secondary)]">{t('today.ifNoSpend')}</p>
-              <p className="text-[15px]">{t('today.projectedEnd')}</p>
-            </div>
-            <p
-              className={cn(
-                'money text-[22px] font-bold',
-                math.projectedEndMinor < 0 && 'text-[var(--negative)]',
-              )}
-            >
-              {formatMoney(math.projectedEndMinor, currency, { cents: 'auto', signed: true })}
-            </p>
-          </GlassCard>
-        </div>
-      )}
-
-      <section className="mt-4 px-[var(--page-gutter)]">
-        <div className="flex items-center justify-between px-1 pb-1.5">
-          <h3 className="text-[20px] font-bold tracking-[-0.02em]">{t('today.recentExpenses')}</h3>
-          {recent.length > 0 && (
-            <button
-              type="button"
-              onClick={onOpenHistory}
-              className="text-[15px] font-medium text-[var(--link)]"
-            >
-              {t('common.all')}
-            </button>
+          {math && (
+            <>
+              <div className="budget-meter" aria-hidden="true">
+                <div className="budget-meter-value" data-over={overNorm} style={{ transform: `scaleX(${ratio})` }} />
+              </div>
+              <div className="balance-meta">
+                <span>{t('today.spentTodayInline', { amount: formatMoney(spentToday, currency) })}</span>
+                {dailyNorm > 0 && <span>{t('today.normHint', { amount: formatMoney(dailyNorm, currency) })}</span>}
+              </div>
+            </>
           )}
+
+          <div className="balance-actions">
+            <Button className="balance-add" size="lg" onClick={onAddExpense}>
+              <PlusIcon size={20} />
+              {t('today.addExpenseBtn')}
+            </Button>
+            <Button className="balance-topup" size="lg" onClick={() => setTopUpOpen(true)}>
+              <ArrowDownIcon size={19} />
+              {t('today.topUp')}
+            </Button>
+          </div>
+        </section>
+
+        <div className="dashboard-metrics">
+          <Metric
+            icon={<WalletIcon size={17} />}
+            label={t('today.spentToday')}
+            value={formatMoney(spentToday, currency, { cents: false })}
+            hint={math ? t('today.normHint', { amount: formatMoney(dailyNorm, currency) }) : undefined}
+            warn={overNorm}
+          />
+          <Metric
+            icon={<CalendarIcon size={17} />}
+            label={t('today.safeDaily')}
+            value={math ? formatMoney(Math.max(0, math.safeDailyMinor), currency) : '—'}
+            hint={math ? t('today.daysLeft', { days: pluralDays(math.remainingDays) }) : undefined}
+          />
+          <Metric
+            icon={<ChartIcon size={17} />}
+            label={t('today.spentMonth')}
+            value={math ? formatMoney(math.spentMinor, currency, { cents: false }) : '—'}
+            hint={math ? t('today.ofAllowance', { amount: formatMoney(math.monthAllowanceMinor, currency, { cents: false }) }) : undefined}
+          />
+          <Metric
+            icon={<PiggyIcon size={17} />}
+            label={t('settings.savings')}
+            value={formatMoney(savings, currency, { cents: false })}
+            hint={
+              math?.dailySavingsMinor
+                ? t('today.savingsAuto', { amount: formatMoney(math.dailySavingsMinor, currency, { cents: false }) })
+                : math && math.openingBalanceMinor !== 0
+                  ? t('today.carryOpening', { amount: formatMoney(math.openingBalanceMinor, currency, { cents: false }) })
+                  : undefined
+            }
+            onClick={math ? () => setBalanceOpen(true) : undefined}
+            positive
+          />
         </div>
 
-        {recent.length === 0 ? (
-          <GlassCard className="text-center">
-            <p className="text-[15px] text-[var(--label-secondary)]">
-              {t('today.noExpenses')}
-            </p>
-          </GlassCard>
-        ) : (
-          <div className="glass overflow-hidden rounded-[var(--radius-card)]">
-            {recent.map((tx, index) => (
-              <TxRow
-                key={tx.id}
-                tx={tx}
-                category={tx.categoryId ? categoryById.get(tx.categoryId) : undefined}
-                currency={currency}
-                last={index === recent.length - 1}
-                onClick={() => onEditExpense(tx)}
-              />
-            ))}
+        <section className="dashboard-section">
+          <header className="dashboard-section-header">
+            <h2>{t('today.recentExpenses')}</h2>
+            {recent.length > 0 && (
+              <Button variant="plain" onClick={onOpenHistory}>
+                {t('common.all')} <ChevronRightIcon size={16} />
+              </Button>
+            )}
+          </header>
+
+          {recent.length === 0 ? (
+            <GlassCard className="flex items-center gap-3">
+              <span className="metric-icon shrink-0"><ListIcon size={17} /></span>
+              <p className="text-[14px] text-[var(--label-secondary)]">{t('today.noExpenses')}</p>
+            </GlassCard>
+          ) : (
+            <GlassCard padded={false} className="overflow-hidden">
+              {recent.map((tx, index) => (
+                <TxRow
+                  key={tx.id}
+                  tx={tx}
+                  category={tx.categoryId ? categoryById.get(tx.categoryId) : undefined}
+                  currency={currency}
+                  last={index === recent.length - 1}
+                  onClick={() => onEditExpense(tx)}
+                />
+              ))}
+            </GlassCard>
+          )}
+        </section>
+
+        {math && (
+          <div className="dashboard-highlights">
+            <Highlight
+              icon={<ArrowDownIcon size={17} />}
+              label={t('today.topUpsMonth')}
+              hint={t('today.topUpsExternal')}
+              value={formatMoney(math.externalTopUpsMinor, currency, { cents: false })}
+              tone="positive"
+            />
+            <Highlight
+              icon={<ArrowUpIcon size={17} />}
+              label={t('today.projectedEnd')}
+              hint={t('today.ifNoSpend')}
+              value={formatMoney(math.projectedEndMinor, currency)}
+              tone={math.projectedEndMinor < 0 ? 'negative' : undefined}
+            />
           </div>
         )}
-      </section>
+      </div>
 
       {math && (
         <BalanceSheet
@@ -241,54 +192,57 @@ export function Today({ settings, onAddExpense, onEditExpense, onOpenHistory }: 
         currency={currency}
         submitLabel={t('today.topUp')}
         onSubmit={async (minor) => {
-          if (minor <= 0) return;
-          await topUpAvailable(minor);
-          haptic('success');
+          if (minor > 0) await topUpAvailable(minor);
         }}
       />
     </Screen>
   );
 }
 
-/** Внутри кольца одна строка, поэтому крупные суммы уменьшаются, а не переносятся */
-function balanceFontSize(text: string): number {
-  const length = text.length;
-  if (length <= 8) return 40;
-  if (length <= 10) return 34;
-  if (length <= 12) return 29;
-  return 24;
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  warn,
-  onClick,
-}: {
+function Metric({ icon, label, value, hint, warn, positive, onClick }: {
+  icon: ReactNode;
   label: string;
   value: string;
   hint?: string;
   warn?: boolean;
+  positive?: boolean;
   onClick?: () => void;
 }) {
-  const body = (
-    <>
-      <p className="text-[13px] leading-tight text-[var(--label-secondary)]">{label}</p>
-      <p className={cn('money mt-1.5 text-[24px] font-bold', warn && 'text-[var(--ios-orange)]')}>
+  const content = (
+    <GlassCard padded={false} className="dashboard-metric">
+      <div className="flex items-center justify-between">
+        <span className="metric-icon" data-variant={positive ? 'positive' : undefined}>{icon}</span>
+        {onClick && <ChevronRightIcon size={16} className="text-[var(--label-tertiary)]" />}
+      </div>
+      <p className="metric-heading">{label}</p>
+      <p className={cn('metric-value money', warn && 'text-[var(--ios-orange)]', positive && 'text-[var(--accent)]')}>
         {value}
       </p>
-      {hint && <p className="mt-0.5 text-[12px] text-[var(--label-tertiary)]">{hint}</p>}
-    </>
+      {hint && <p className="metric-hint">{hint}</p>}
+    </GlassCard>
   );
+  return onClick ? <button type="button" className="pressable min-w-0 text-left" onClick={onClick}>{content}</button> : content;
+}
 
-  if (onClick) {
-    return (
-      <button type="button" onClick={onClick} className="pressable w-full text-left">
-        <GlassCard className="min-h-[92px]">{body}</GlassCard>
-      </button>
-    );
-  }
-
-  return <GlassCard className="min-h-[92px]">{body}</GlassCard>;
+function Highlight({ icon, label, hint, value, tone }: {
+  icon: ReactNode;
+  label: string;
+  hint: string;
+  value: string;
+  tone?: 'positive' | 'negative';
+}) {
+  return (
+    <GlassCard className="flex items-center gap-3">
+      <span className="metric-icon shrink-0" data-variant={tone}>{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-semibold">{label}</p>
+        <p className="metric-hint">{hint}</p>
+      </div>
+      <p className={cn(
+        'money max-w-[42%] text-right text-[19px] font-bold',
+        tone === 'positive' && 'text-[var(--accent)]',
+        tone === 'negative' && 'text-[var(--negative)]',
+      )}>{value}</p>
+    </GlassCard>
+  );
 }

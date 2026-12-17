@@ -1,51 +1,32 @@
-import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { lazy, memo, Suspense, useCallback, useEffect, useState } from 'react';
 import { ExpenseSheet } from '@/components/ExpenseSheet';
 import { MonthCloseSheet } from '@/components/MonthCloseSheet';
+import { Screen } from '@/components/ui/Screen';
 import { TabBar, type TabKey } from '@/components/ui/TabBar';
-import type { Tx } from '@/db/db';
+import type { Settings as SettingsRecord, Tx } from '@/db/db';
 import { syncAutoSavings } from '@/db/balanceActions';
 import { seedCategoriesIfEmpty } from '@/db/repo';
 import { hydrateExchangeRates, refreshExchangeRatesOnline } from '@/lib/exchangeRates';
-import { History } from '@/screens/History';
 import { Onboarding } from '@/screens/Onboarding';
-import { Settings } from '@/screens/Settings';
-import { Stats } from '@/screens/Stats';
 import { Today } from '@/screens/Today';
-import {
-  useApplyTheme,
-  usePendingClose,
-  useSavingsTotal,
-  useSettings,
-  useToday,
-} from '@/state/hooks';
+import { I18nProvider, useTranslation } from '@/state/I18nContext';
+import { useApplyTheme, useCategories, usePendingClose, useSettings, useToday } from '@/state/hooks';
+
+const History = lazy(() => import('@/screens/History').then(({ History }) => ({ default: History })));
+const Stats = lazy(() => import('@/screens/Stats').then(({ Stats }) => ({ default: Stats })));
+const Settings = lazy(() => import('@/screens/Settings').then(({ Settings }) => ({ default: Settings })));
 
 export function App() {
   const settingsQuery = useSettings();
   const settings = settingsQuery?.value;
-  const today = useToday();
-  const pending = usePendingClose(today);
-  const savings = useSavingsTotal();
-
-  const [tab, setTab] = useState<TabKey>('today');
-  const [expense, setExpense] = useState<{ open: boolean; editing: Tx | null }>({
-    open: false,
-    editing: null,
-  });
-
   useApplyTheme(settings?.theme);
 
   useEffect(() => {
     void seedCategoriesIfEmpty();
-    void hydrateExchangeRates();
-  }, []);
-
-  useEffect(() => {
     const syncRates = () => {
-      if (!navigator.onLine) return;
-      void refreshExchangeRatesOnline();
+      if (navigator.onLine) void refreshExchangeRatesOnline();
     };
-    syncRates();
+    void hydrateExchangeRates().finally(syncRates);
     window.addEventListener('online', syncRates);
     const onVisible = () => {
       if (document.visibilityState === 'visible') syncRates();
@@ -57,65 +38,96 @@ export function App() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!settings?.onboarded) return;
-    void syncAutoSavings(today);
-  }, [settings?.onboarded, today]);
+  if (settingsQuery === undefined) return null;
+  return (
+    <I18nProvider locale={settings?.locale}>
+      {settings?.onboarded ? <Workspace settings={settings} /> : <Onboarding />}
+    </I18nProvider>
+  );
+}
 
-  const openNewExpense = () => setExpense({ open: true, editing: null });
-  const openEditExpense = (tx: Tx) => setExpense({ open: true, editing: tx });
-  const closeExpense = () => setExpense((prev) => ({ ...prev, open: false }));
+function Workspace({ settings }: { settings: SettingsRecord }) {
+  const today = useToday();
+  const [tab, setTab] = useState<TabKey>('today');
+  const [expense, setExpense] = useState<{ key: number; open: boolean; editing: Tx | null } | null>(null);
+  const categories = useCategories();
+
+  useEffect(() => {
+    void syncAutoSavings(today);
+  }, [today]);
+
+  const openNewExpense = useCallback(() => {
+    setExpense((previous) => ({ key: (previous?.key ?? 0) + 1, open: true, editing: null }));
+  }, []);
+  const openEditExpense = useCallback((tx: Tx) => {
+    setExpense((previous) => ({ key: (previous?.key ?? 0) + 1, open: true, editing: tx }));
+  }, []);
+  const closeExpense = useCallback(() => {
+    setExpense((previous) => previous && { ...previous, open: false });
+  }, []);
+  const openHistory = useCallback(() => setTab('history'), []);
 
   return (
     <>
-      <div className="app-bg">
-        <span />
+      <div className="app-layout">
+        <TabBar active={tab} onChange={setTab} />
+        <ActiveScreen
+          key={tab}
+          tab={tab}
+          settings={settings}
+          today={today}
+          onAddExpense={openNewExpense}
+          onEditExpense={openEditExpense}
+          onOpenHistory={openHistory}
+        />
       </div>
-
-      {settingsQuery === undefined ? null : !settings?.onboarded ? (
-        <Onboarding />
-      ) : (
-        <>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={tab}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
-            >
-              {tab === 'today' && (
-                <Today
-                  settings={settings}
-                  onAddExpense={openNewExpense}
-                  onEditExpense={openEditExpense}
-                  onOpenHistory={() => setTab('history')}
-                />
-              )}
-              {tab === 'history' && <History settings={settings} onEdit={openEditExpense} />}
-              {tab === 'stats' && <Stats settings={settings} />}
-              {tab === 'settings' && <Settings settings={settings} />}
-            </motion.div>
-          </AnimatePresence>
-
-          <TabBar active={tab} onChange={setTab} />
-
-          <ExpenseSheet
-            open={expense.open}
-            onClose={closeExpense}
-            currency={settings.currency}
-            editing={expense.editing}
-          />
-
-          {pending && (
-            <MonthCloseSheet
-              pending={pending}
-              currency={settings.currency}
-              savingsMinor={savings}
-            />
-          )}
-        </>
+      {expense && (
+        <ExpenseSheet
+          key={expense.key}
+          open={expense.open}
+          onClose={closeExpense}
+          currency={settings.currency}
+          categories={categories}
+          editing={expense.editing}
+        />
       )}
+      <MonthReview today={today} currency={settings.currency} />
     </>
   );
 }
+
+const ActiveScreen = memo(function ActiveScreen({ tab, settings, today, onAddExpense, onEditExpense, onOpenHistory }: {
+  tab: TabKey;
+  settings: SettingsRecord;
+  today: string;
+  onAddExpense: () => void;
+  onEditExpense: (tx: Tx) => void;
+  onOpenHistory: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="app-view">
+      <Suspense fallback={<Screen title={t(`tab.${tab}`)} subtitle={<span role="status">{t('common.wait')}</span>}>{null}</Screen>}>
+        {tab === 'today' && (
+          <Today
+            settings={settings}
+            today={today}
+            onAddExpense={onAddExpense}
+            onEditExpense={onEditExpense}
+            onOpenHistory={onOpenHistory}
+          />
+        )}
+        {tab === 'history' && <History settings={settings} today={today} onEdit={onEditExpense} />}
+        {tab === 'stats' && <Stats settings={settings} today={today} />}
+        {tab === 'settings' && <Settings settings={settings} today={today} />}
+      </Suspense>
+    </div>
+  );
+});
+
+const MonthReview = memo(function MonthReview({ today, currency }: { today: string; currency: string }) {
+  const pending = usePendingClose(today);
+  const [last, setLast] = useState(pending);
+  if (pending && last !== pending) setLast(pending);
+  return last && <MonthCloseSheet open={Boolean(pending)} pending={pending ?? last} currency={currency} />;
+});

@@ -22,8 +22,8 @@ import {
   updateSettings,
   type Snapshot,
 } from '@/db/repo';
-import { useCategories, useCurrentMonthView, useMonthRecord, useSavingsTotal } from '@/state/hooks';
-import { currentMonthId, monthTitle, todayIso } from '@/lib/date';
+import { useCategories, useMonthView, useMonthRecord, useSavingsTotal } from '@/state/hooks';
+import { monthIdOf, monthTitle, todayIso } from '@/lib/date';
 import { strategyLabel } from '@/lib/savings-strategy';
 import { pluralDays } from '@/lib/plural';
 import { effectiveAmountRounding, getCurrency } from '@/lib/currencies';
@@ -36,12 +36,12 @@ import { currencySymbol, formatMoney } from '@/lib/money';
 import { haptic } from '@/lib/haptics';
 import { useTranslation } from '@/state/I18nContext';
 
-type Props = { settings: SettingsRecord };
+type Props = { settings: SettingsRecord; today: string };
 
-export function Settings({ settings }: Props) {
+export function Settings({ settings, today }: Props) {
   const { t } = useTranslation();
-  const view = useCurrentMonthView();
-  const month = useMonthRecord(currentMonthId());
+  const view = useMonthView(monthIdOf(today), today);
+  const month = useMonthRecord(monthIdOf(today));
   const savings = useSavingsTotal();
   const categories = useCategories();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -85,8 +85,10 @@ export function Settings({ settings }: Props) {
     const link = document.createElement('a');
     link.href = url;
     link.download = fileName;
+    document.body.append(link);
     link.click();
-    URL.revokeObjectURL(url);
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatus(t('settings.fileSaved'));
   };
 
@@ -152,7 +154,7 @@ export function Settings({ settings }: Props) {
 
       {math && (
         <List
-          header={monthTitle(currentMonthId())}
+          header={monthTitle(monthIdOf(today))}
           footer={t('settings.monthFooter')}
         >
           <ListRow
@@ -182,7 +184,7 @@ export function Settings({ settings }: Props) {
       )}
 
       <List header={t('settings.section.appearance')}>
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5 hairline-b">
+        <div className="hairline-b flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
           <span className="text-[17px]">{t('theme.label')}</span>
           <Segmented<Theme>
             className="w-[210px]"
@@ -195,7 +197,7 @@ export function Settings({ settings }: Props) {
             ]}
           />
         </div>
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5 hairline-b">
+        <div className="hairline-b flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
           <span className="text-[17px]">{t('rounding.label')}</span>
           <Segmented<AmountRounding>
             className="w-[240px]"
